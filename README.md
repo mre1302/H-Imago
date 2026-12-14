@@ -1,7 +1,7 @@
 # H-IMAGO · Sitio web
 
 Esta carpeta contiene **solo** el sitio web público de H-IMAGO. La aplicación de
-escritorio se mantiene en su propio directorio y repositorio (`H-IMAGO`).
+escritorio se mantiene en la rama `main` del repositorio `H-IMAGO`.
 
 ## Contenido
 
@@ -27,17 +27,17 @@ Abre `http://localhost:8000/`.
 
 ## Publicación
 
-El contenido está preparado para publicarse como raíz de un repositorio de
+El contenido se publica como raíz de la rama `gh-pages` de `H-IMAGO` mediante
 GitHub Pages. Las rutas internas son relativas (`assets/`, `capturas/`,
 `contenido.html`, `NRELACIONES.md`).
 
-Las direcciones canónicas y de redes sociales de `index.html` conservan por
-ahora el dominio actual:
+La dirección pública del sitio es:
 
 `https://mre1302.github.io/H-Imago/`
 
-Si el sitio cambia de repositorio o dominio, deben actualizarse esas URLs y las
-imágenes absolutas del README de la aplicación.
+Si el sitio cambia de rama o dominio, deben actualizarse las direcciones
+canónicas y de redes sociales de `index.html` y las imágenes absolutas del
+README de la aplicación.
 
 ## Separación respecto de la aplicación
 
