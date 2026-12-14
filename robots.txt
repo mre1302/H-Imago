@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mre1302.github.io/H-Imago/sitemap.xml

@@ -7,6 +7,8 @@ escritorio se mantiene en la rama `main` del repositorio `H-IMAGO`.
 
 - `index.html`: portada del sitio.
 - `contenido.html`: aviso de contenido y derechos.
+- `404.html`: página de error para direcciones no encontradas.
+- `robots.txt` y `sitemap.xml`: indexación en buscadores.
 - `assets/`: estilos, JavaScript, logotipos y favicons.
 - `capturas/`: capturas utilizadas por la portada.
 - `NRELACIONES.md`: matriz de relaciones enlazada desde la portada.
