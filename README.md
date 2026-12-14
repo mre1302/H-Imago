@@ -725,13 +725,13 @@ las pruebas y el flujo de trabajo.
 
 Si usas H-IMAGO en una investigación, cita el proyecto así:
 
-Ramírez-Espíndola, M. A. (2026). H-IMAGO (Versión 0.0.30) [Programa informático]. Zenodo. https://doi.org/10.5281/zenodo.24475874
+Ramírez-Espíndola, M. A. (2026). H-IMAGO (Versión 0.0.30) [Programa informático]. Zenodo. https://doi.org/10.5281/zenodo.25202350
 
 También puedes usar el botón **Cite this repository** de GitHub o consultar
 [`CITATION.cff`](CITATION.cff). El DOI del concepto, que agrupa todas las
 versiones y resuelve a la última, es `10.5281/zenodo.24475874`. El DOI específico
-de la versión 0.0.29 es `10.5281/zenodo.24589068`; el DOI específico de 0.0.30
-se añadirá cuando se publique en Zenodo.
+de la versión 0.0.29 es `10.5281/zenodo.24589068`; el de la versión 0.0.30 es
+`10.5281/zenodo.25202350`.
 
 ## Apoyar el proyecto
 
