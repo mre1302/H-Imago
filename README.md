@@ -711,9 +711,10 @@ src/
 - [`docs/NRELACIONES.md`](docs/NRELACIONES.md): matriz vigente de los 181 tipos
   de relación.
 
-El sitio web público se mantiene en un directorio y repositorio separados. Las
-capturas enlazadas desde este README se sirven desde el sitio web; la
-documentación técnica de la aplicación permanece en `docs/`.
+El sitio web público se publica desde la rama `gh-pages` de este repositorio,
+fuera del árbol de la aplicación. Las capturas enlazadas desde este README se
+sirven desde el sitio web; la documentación técnica de la aplicación permanece
+en `docs/`.
 
 ## Contribuir
 
