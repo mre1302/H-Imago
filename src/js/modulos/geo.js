@@ -346,10 +346,21 @@ MODULOS.geo = {
       aviso('No se pudo cargar el estilo de Leaflet; el mapa puede verse desordenado.', 'error');
     }
 
+    let plantillaTeselas = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    let atribucionMapa = '© OpenStreetMap contributors';
+    try {
+      const cfgMapa = await llamar(api.configObtener());
+      if (cfgMapa && cfgMapa.mapaTiles) {
+        plantillaTeselas = String(cfgMapa.mapaTiles);
+        const textoAtribucion = String(cfgMapa.mapaAtribucion || '').trim()
+          || 'Teselas del mapa configuradas por el usuario';
+        atribucionMapa = escaparHTML(textoAtribucion);
+      }
+    } catch { /* configuración no disponible: usar OpenStreetMap */ }
     mapa = L.map(contMapa, { zoomControl: true }).setView([40.4, -3.7], 3);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer(plantillaTeselas, {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      attribution: atribucionMapa,
     }).addTo(mapa);
     mapa.on('click', alHacerClic);
     mapa.on('moveend zoomend', dibujarMarcadores);

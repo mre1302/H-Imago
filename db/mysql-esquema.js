@@ -10,10 +10,11 @@ const { columnasMySQL } = require('./columnas-nuevas');
 const { PREFIJOS_ID } = require('./definiciones');
 const { extraerAnios } = require('./fechas-legadas');
 const { recolectarReferenciasBloque } = require('./bloques-referencias');
+const { resumenBloqueRegistro } = require('./registro-bloques');
 const { corregirSedesAutomaticasInvertidas } = require('./relaciones-automaticas');
 const { renombrarTiposRelacion } = require('./migracion-relaciones');
 
-const ESQUEMA_VERSION_MYSQL = 10;
+const ESQUEMA_VERSION_MYSQL = 12;
 
 async function crearEsquemaMySQL(pool, config) {
     /* Si el esquema ya está al día no se ejecuta DDL: permite usar cuentas
@@ -152,6 +153,10 @@ async function crearEsquemaMySQL(pool, config) {
         id INT AUTO_INCREMENT PRIMARY KEY,
         fuente_id INT NOT NULL,
         posicion INT NOT NULL DEFAULT 0,
+        titulo VARCHAR(400) NULL,
+        signatura VARCHAR(255) NULL,
+        numerada TINYINT(1) NOT NULL DEFAULT 0,
+        entidades TINYINT(1) NOT NULL DEFAULT 0,
         contenido LONGTEXT NULL,
         fojas LONGTEXT NULL,
         fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -181,6 +186,8 @@ async function crearEsquemaMySQL(pool, config) {
         region VARCHAR(60) NOT NULL DEFAULT 'hispanoamerica',
         tipo VARCHAR(160) NOT NULL,
         categoria VARCHAR(120) NULL,
+        titulo VARCHAR(400) NULL,
+        signatura VARCHAR(255) NULL,
         datos LONGTEXT NULL,
         fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         fecha_modificacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -292,6 +299,12 @@ async function crearEsquemaMySQL(pool, config) {
         if (!err || err.code !== 'ER_DUP_FIELDNAME') throw err;
       }
     }
+
+    await pool.query(
+      `UPDATE cuadernos SET numerada = 1
+       WHERE fojas IS NOT NULL AND TRIM(fojas) NOT IN ('', '[]')`
+    );
+    await rellenarResumenBloquesMySQL(pool);
 
     await pool.query(
       "UPDATE proyectos SET uuid = UUID() WHERE uuid IS NULL OR TRIM(uuid) = ''"
@@ -595,6 +608,25 @@ async function crearEsquemaMySQL(pool, config) {
       [ESQUEMA_VERSION_MYSQL]
     );
     }
+}
+
+async function rellenarResumenBloquesMySQL(pool) {
+  const [bloques] = await pool.query(
+    'SELECT id, tipo, datos FROM bloques_registro WHERE titulo IS NULL OR signatura IS NULL'
+  );
+  for (const bloque of bloques) {
+    let resumen = { titulo: '', signatura: '' };
+    try {
+      const datos = bloque.datos ? JSON.parse(bloque.datos) : {};
+      resumen = resumenBloqueRegistro(bloque.tipo, datos);
+    } catch {
+      /* Si el JSON está dañado se dejan los campos vacíos. */
+    }
+    await pool.query(
+      'UPDATE bloques_registro SET titulo = ?, signatura = ? WHERE id = ?',
+      [resumen.titulo, resumen.signatura, bloque.id]
+    );
+  }
 }
 
 async function migrarV10MySQL(pool) {

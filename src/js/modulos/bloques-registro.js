@@ -413,6 +413,435 @@ const BloquesRegistro = (() => {
     return 4;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Documento de lectura e impresión                                    */
+  /* ------------------------------------------------------------------ */
+
+  function textoDocumento(valor) {
+    return valor == null ? '' : String(valor).trim();
+  }
+
+  function tieneDatosDocumento(valor, clave = '') {
+    if (/_meta$/i.test(clave)) return false;
+    if (valor == null) return false;
+    if (Array.isArray(valor)) return valor.some((item) => tieneDatosDocumento(item));
+    if (typeof valor === 'object') {
+      return Object.entries(valor).some(([subclave, subvalor]) => (
+        tieneDatosDocumento(subvalor, subclave)
+      ));
+    }
+    return textoDocumento(valor) !== '';
+  }
+
+  function etiquetaReferencia(tipo, fila) {
+    if (!fila) return '';
+    const nombre = typeof etiquetaEntidad === 'function'
+      ? etiquetaEntidad(tipo, fila)
+      : (fila.nombre || '');
+    return fila.identificador ? `${fila.identificador} · ${nombre}` : nombre;
+  }
+
+  function mapasReferencias(listas) {
+    const mapa = (tipo, filas) => new Map(
+      (filas || []).map((fila) => [String(fila.id), etiquetaReferencia(tipo, fila)])
+    );
+    return {
+      persona: mapa('persona', listas.personas),
+      institucion: mapa('institucion', listas.instituciones),
+      lugar: mapa('lugar', listas.lugares),
+      patrimonio: mapa('patrimonio', listas.patrimonios),
+    };
+  }
+
+  function valorReferencia(mapa, valor) {
+    const clave = valor == null ? '' : String(valor);
+    if (!clave) return '';
+    return mapa?.get(clave) || clave;
+  }
+
+  function nivelDocumento(fila) {
+    return {
+      valores: fila?.valores || {},
+      personas: fila?.personas || {},
+      patrimonios: fila?.patrimonios || {},
+      instituciones: fila?.instituciones || {},
+      servicios: fila?.servicios || {},
+      items: fila?.items || {},
+      grupos: fila?.grupos || {},
+    };
+  }
+
+  function crearCampoDocumento(etiqueta, valor) {
+    const texto = textoDocumento(valor);
+    if (!texto) return null;
+    const fila = el('div', 'documento-campo');
+    fila.appendChild(el('dt', 'documento-etiqueta', etiqueta));
+    fila.appendChild(el('dd', 'documento-valor', texto));
+    return fila;
+  }
+
+  function crearCamposDocumento(bloque, nivel, referencias, contexto) {
+    const lista = el('dl', 'documento-campos');
+    for (const campo of bloque.campos || []) {
+      const nombre = String(campo.nombre || '').trim().toUpperCase();
+      if (contexto.esRaiz && contexto.enRegistro
+        && (nombre === 'TÍTULO' || nombre === 'TITULO' || nombre === 'SIGNATURA')) {
+        continue;
+      }
+      const valor = nivel.valores?.[campo.id];
+      const texto = campo.tipo === 'lugar'
+        ? valorReferencia(referencias.lugar, valor)
+        : campo.tipo === 'institucion'
+          ? valorReferencia(referencias.institucion, valor)
+          : valor;
+      const fila = crearCampoDocumento(campo.nombre, texto);
+      if (fila) {
+        if (campo.tipo === 'area') fila.classList.add('documento-campo-ancho');
+        lista.appendChild(fila);
+      }
+    }
+    return lista.children.length ? lista : null;
+  }
+
+  function personaDocumentoTieneDatos(fila, bloque) {
+    if (!fila || typeof fila !== 'object') return false;
+    const claves = [
+      'titulo', 'nombres', 'apellidos', 'empleo',
+      'institucion_texto', 'institucion_id', 'persona_id',
+    ];
+    for (const extra of bloque.extras || []) {
+      claves.push(extra.clave || String(extra.nombre || '')
+        .toLowerCase().replace(/[^a-z0-9]+/g, '_'));
+    }
+    if (claves.some((clave) => textoDocumento(fila[clave]) !== '')) return true;
+    if (Array.isArray(fila.empleos) && fila.empleos.some((empleo) => (
+      textoDocumento(empleo?.empleo) !== ''
+      || textoDocumento(empleo?.institucion_texto) !== ''
+      || textoDocumento(empleo?.institucion_id) !== ''
+    ))) return true;
+    return ['personas', 'patrimonios', 'instituciones', 'servicios', 'items', 'grupos']
+      .some((clave) => tieneDatosDocumento(fila[clave]));
+  }
+
+  function crearPersonasDocumento(bloque, nivel, referencias, contenedor) {
+    const filas = Array.isArray(nivel.personas?.[bloque.id])
+      ? nivel.personas[bloque.id] : [];
+    const conDatos = filas.filter((fila) => personaDocumentoTieneDatos(fila, bloque));
+    if (!conDatos.length) return;
+    const seccion = el('section', 'documento-grupo documento-personas');
+    if (bloque.titulo) seccion.appendChild(el('h4', 'documento-grupo-titulo', bloque.titulo));
+    conDatos.forEach((fila, indice) => {
+      const ficha = el('div', 'documento-ficha documento-persona');
+      if (conDatos.length > 1) {
+        ficha.appendChild(el('div', 'documento-ficha-numero', String(indice + 1)));
+      }
+      const lista = el('dl', 'documento-campos');
+      const agregar = (etiqueta, valor) => {
+        const campo = crearCampoDocumento(etiqueta, valor);
+        if (campo) lista.appendChild(campo);
+      };
+      agregar('TRATAMIENTO/TÍTULO', fila.titulo);
+      agregar('NOMBRES', fila.nombres);
+      agregar('APELLIDOS', fila.apellidos);
+      for (const extra of bloque.extras || []) {
+        const clave = extra.clave || String(extra.nombre || '')
+          .toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        const valor = extra.tipo === 'lugar'
+          ? valorReferencia(referencias.lugar, fila[clave])
+          : fila[clave];
+        agregar(extra.nombre, valor);
+      }
+      if (Array.isArray(fila.empleos) && fila.empleos.length) {
+        fila.empleos.forEach((empleo) => {
+          if (!tieneDatosDocumento(empleo)) return;
+          const institucion = empleo.institucion_texto
+            || valorReferencia(referencias.institucion, empleo.institucion_id);
+          agregar('EMPLEO/OFICIO', [empleo.empleo, institucion]
+            .filter((valor) => textoDocumento(valor) !== '').join(' · '));
+        });
+      } else {
+        agregar('EMPLEO/OFICIO', fila.empleo);
+        agregar('INSTITUCIÓN', fila.institucion_texto
+          || valorReferencia(referencias.institucion, fila.institucion_id));
+      }
+      agregar('PERSONA VINCULADA', valorReferencia(referencias.persona, fila.persona_id));
+      if (lista.children.length) ficha.appendChild(lista);
+      const subbloques = el('div', 'documento-subbloques');
+      renderBloquesDocumento(
+        bloque.bloques || [], nivelDocumento(fila), subbloques, referencias, { esRaiz: false }
+      );
+      if (subbloques.children.length) ficha.appendChild(subbloques);
+      if (ficha.children.length) seccion.appendChild(ficha);
+    });
+    if (seccion.children.length > (bloque.titulo ? 1 : 0)) contenedor.appendChild(seccion);
+  }
+
+  function crearPatrimoniosDocumento(bloque, nivel, referencias, contenedor) {
+    const filas = Array.isArray(nivel.patrimonios?.[bloque.id])
+      ? nivel.patrimonios[bloque.id] : [];
+    const conDatos = filas.filter((fila) => tieneDatosDocumento({
+      nombre: fila?.nombre,
+      tipo: fila?.tipo,
+      valor: fila?.valor,
+      patrimonio_id: fila?.patrimonio_id,
+    }));
+    if (!conDatos.length) return;
+    const seccion = el('section', 'documento-grupo documento-patrimonios');
+    if (bloque.titulo) seccion.appendChild(el('h4', 'documento-grupo-titulo', bloque.titulo));
+    conDatos.forEach((fila, indice) => {
+      const ficha = el('div', 'documento-ficha documento-patrimonio');
+      if (conDatos.length > 1) {
+        ficha.appendChild(el('div', 'documento-ficha-numero', String(indice + 1)));
+      }
+      const lista = el('dl', 'documento-campos');
+      const agregar = (etiqueta, valor) => {
+        const campo = crearCampoDocumento(etiqueta, valor);
+        if (campo) lista.appendChild(campo);
+      };
+      agregar('NOMBRE', fila.nombre);
+      agregar('TIPO', fila.tipo);
+      agregar('VALOR/TASACIÓN', fila.valor);
+      agregar('PATRIMONIO VINCULADO',
+        valorReferencia(referencias.patrimonio, fila.patrimonio_id));
+      if (lista.children.length) ficha.appendChild(lista);
+      if (ficha.children.length) seccion.appendChild(ficha);
+    });
+    if (seccion.children.length > (bloque.titulo ? 1 : 0)) contenedor.appendChild(seccion);
+  }
+
+  function crearInstitucionesDocumento(bloque, nivel, referencias, contenedor) {
+    const filas = Array.isArray(nivel.instituciones?.[bloque.id])
+      ? nivel.instituciones[bloque.id] : [];
+    const conDatos = filas.filter((fila) => tieneDatosDocumento({
+      texto: fila?.texto,
+      institucion_id: fila?.institucion_id,
+    }));
+    if (!conDatos.length) return;
+    const seccion = el('section', 'documento-grupo documento-instituciones');
+    if (bloque.titulo) seccion.appendChild(el('h4', 'documento-grupo-titulo', bloque.titulo));
+    conDatos.forEach((fila, indice) => {
+      const ficha = el('div', 'documento-ficha documento-institucion');
+      if (conDatos.length > 1) {
+        ficha.appendChild(el('div', 'documento-ficha-numero', String(indice + 1)));
+      }
+      const lista = el('dl', 'documento-campos');
+      const agregar = (etiqueta, valor) => {
+        const campo = crearCampoDocumento(etiqueta, valor);
+        if (campo) lista.appendChild(campo);
+      };
+      agregar('INSTITUCIÓN', fila.texto);
+      agregar('INSTITUCIÓN VINCULADA',
+        valorReferencia(referencias.institucion, fila.institucion_id));
+      if (lista.children.length) ficha.appendChild(lista);
+      if (ficha.children.length) seccion.appendChild(ficha);
+    });
+    if (seccion.children.length > (bloque.titulo ? 1 : 0)) contenedor.appendChild(seccion);
+  }
+
+  function crearTablaDocumento(titulo, cabeceras, filas, contenedor) {
+    if (!filas.length) return;
+    const seccion = el('section', 'documento-grupo documento-tabla-grupo');
+    if (titulo) seccion.appendChild(el('h4', 'documento-grupo-titulo', titulo));
+    const tabla = el('table', 'documento-tabla');
+    const thead = el('thead');
+    const trCab = el('tr');
+    for (const cabecera of cabeceras) trCab.appendChild(el('th', '', cabecera));
+    thead.appendChild(trCab);
+    tabla.appendChild(thead);
+    const tbody = el('tbody');
+    for (const fila of filas) {
+      const tr = el('tr');
+      for (const valor of fila) tr.appendChild(el('td', '', textoDocumento(valor) || '—'));
+      tbody.appendChild(tr);
+    }
+    tabla.appendChild(tbody);
+    seccion.appendChild(tabla);
+    contenedor.appendChild(seccion);
+  }
+
+  function crearServiciosDocumento(bloque, nivel, contenedor) {
+    const filas = Array.isArray(nivel.servicios?.[bloque.id])
+      ? nivel.servicios[bloque.id] : [];
+    const conDatos = filas.filter((fila) => tieneDatosDocumento(fila));
+    if (!conDatos.length) return;
+    const filasTabla = conDatos.map((fila) => [
+      fila.empleo, fila.inicio, fila.anios, fila.meses, fila.dias,
+    ]);
+    const totales = ['anios', 'meses', 'dias']
+      .map((sufijo) => nivel.valores?.[`total_${sufijo}_${bloque.id}`]);
+    if (totales.some((valor) => textoDocumento(valor) !== '')) {
+      filasTabla.push(['TOTAL', '', ...totales]);
+    }
+    crearTablaDocumento(bloque.titulo || 'SERVICIOS',
+      ['EMPLEO/OFICIO', 'INICIO', 'AÑOS', 'MESES', 'DÍAS'], filasTabla, contenedor);
+  }
+
+  function crearItemsDocumento(bloque, nivel, contenedor) {
+    const filas = Array.isArray(nivel.items?.[bloque.id])
+      ? nivel.items[bloque.id] : [];
+    const conDatos = filas.filter((fila) => tieneDatosDocumento(fila));
+    if (!conDatos.length) return;
+    const campos = bloque.campos || {};
+    const columnas = [
+      ['anio', 'AÑO'], ['fecha', 'FECHA EXACTA'], ['item', 'ÍTEM'],
+      ['cantidad', 'CANTIDAD'], ['peso', 'PESO'], ['reales', 'REALES'],
+      ['cuartillos', 'CUARTILLOS'],
+    ].filter(([clave]) => campos[clave]
+      || conDatos.some((fila) => textoDocumento(fila[clave]) !== ''));
+    if (!columnas.length) return;
+    const filasTabla = conDatos.map((fila) => columnas.map(([clave]) => fila[clave]));
+    crearTablaDocumento(bloque.titulo || 'ÍTEMS',
+      columnas.map(([clave, etiqueta]) => campos[clave]?.nombre || etiqueta),
+      filasTabla, contenedor);
+  }
+
+  function crearTotalesDocumento(bloque, nivel, contenedor) {
+    const campos = bloque.campos || {};
+    const lista = el('dl', 'documento-campos');
+    for (const [clave, etiqueta] of [
+      ['totalCantidad', 'TOTAL CANTIDAD'],
+      ['totalPeso', 'TOTAL PESO'],
+      ['totalReales', 'TOTAL REALES'],
+      ['totalCuartillos', 'TOTAL CUARTILLOS'],
+    ]) {
+      const campo = campos[clave];
+      if (!campo) continue;
+      const fila = crearCampoDocumento(campo.nombre || etiqueta, nivel.valores?.[campo.id]);
+      if (fila) lista.appendChild(fila);
+    }
+    if (lista.children.length) contenedor.appendChild(lista);
+  }
+
+  function crearGrupoDocumento(bloque, nivel, referencias, contenedor) {
+    const instancias = Array.isArray(nivel.grupos?.[bloque.id])
+      ? nivel.grupos[bloque.id] : [];
+    const conDatos = instancias.filter((instancia) => tieneDatosDocumento(instancia));
+    if (!conDatos.length) return;
+    const seccion = el('section', 'documento-grupo documento-grupo-repetible');
+    if (bloque.titulo) seccion.appendChild(el('h4', 'documento-grupo-titulo', bloque.titulo));
+    conDatos.forEach((instancia, indice) => {
+      const ficha = el('div', 'documento-ficha documento-grupo-instancia');
+      ficha.appendChild(el('div', 'documento-ficha-titulo',
+        `${bloque.titulo || 'Registro'} ${indice + 1}`));
+      const subbloques = el('div', 'documento-subbloques');
+      renderBloquesDocumento(
+        bloque.bloques || [], nivelDocumento(instancia), subbloques, referencias, { esRaiz: false }
+      );
+      if (subbloques.children.length) {
+        ficha.appendChild(subbloques);
+        seccion.appendChild(ficha);
+      }
+    });
+    if (seccion.children.length > (bloque.titulo ? 1 : 0)) contenedor.appendChild(seccion);
+  }
+
+  function renderBloquesDocumento(bloques, nivel, contenedor, referencias, contexto = {}) {
+    let indice = 0;
+    while (indice < bloques.length) {
+      const bloque = bloques[indice];
+      if (bloque.tipo === 'seccion' || bloque.tipo === 'subseccion') {
+        const nivelSeccion = bloque.tipo;
+        const hijos = [];
+        indice++;
+        while (indice < bloques.length) {
+          const siguiente = bloques[indice];
+          if (siguiente.tipo === 'seccion') break;
+          if (nivelSeccion === 'subseccion' && siguiente.tipo === 'subseccion') break;
+          hijos.push(siguiente);
+          indice++;
+        }
+        const cuerpo = el('div', 'documento-seccion-cuerpo');
+        renderBloquesDocumento(hijos, nivel, cuerpo, referencias, {
+          esRaiz: Boolean(contexto.esRaiz),
+          enRegistro: nivelSeccion === 'seccion'
+            ? String(bloque.titulo || '').trim().toUpperCase() === 'REGISTRO'
+            : Boolean(contexto.enRegistro),
+        });
+        if (cuerpo.children.length) {
+          const seccion = el(
+            nivelSeccion === 'seccion' ? 'section' : 'div',
+            nivelSeccion === 'seccion' ? 'documento-seccion' : 'documento-subseccion'
+          );
+          seccion.appendChild(el(
+            nivelSeccion === 'seccion' ? 'h3' : 'h4',
+            nivelSeccion === 'seccion'
+              ? 'documento-seccion-titulo' : 'documento-subseccion-titulo',
+            bloque.titulo
+          ));
+          seccion.appendChild(cuerpo);
+          contenedor.appendChild(seccion);
+        }
+        continue;
+      }
+      if (bloque.tipo === 'campos') {
+        const lista = crearCamposDocumento(bloque, nivel, referencias, contexto);
+        if (lista) contenedor.appendChild(lista);
+      } else if (bloque.tipo === 'personas') {
+        crearPersonasDocumento(bloque, nivel, referencias, contenedor);
+      } else if (bloque.tipo === 'patrimonios') {
+        crearPatrimoniosDocumento(bloque, nivel, referencias, contenedor);
+      } else if (bloque.tipo === 'instituciones') {
+        crearInstitucionesDocumento(bloque, nivel, referencias, contenedor);
+      } else if (bloque.tipo === 'servicios') {
+        crearServiciosDocumento(bloque, nivel, contenedor);
+      } else if (bloque.tipo === 'items-inventario') {
+        crearItemsDocumento(bloque, nivel, contenedor);
+      } else if (bloque.tipo === 'totales-inventario') {
+        crearTotalesDocumento(bloque, nivel, contenedor);
+      } else if (bloque.tipo === 'grupo') {
+        crearGrupoDocumento(bloque, nivel, referencias, contenedor);
+      }
+      indice++;
+    }
+  }
+
+  async function crearDocumento(esquema, datos, opciones = {}) {
+    let referencias = opciones.referencias;
+    if (!referencias) {
+      let listas = { personas: [], instituciones: [], lugares: [], patrimonios: [] };
+      if (opciones.proyectoId != null) {
+        try {
+          const [personas, instituciones, lugares, patrimonios] = await Promise.all([
+            cargarResumen('persona', opciones.proyectoId),
+            cargarResumen('institucion', opciones.proyectoId),
+            cargarResumen('lugar', opciones.proyectoId),
+            cargarResumen('patrimonio', opciones.proyectoId),
+          ]);
+          listas = { personas, instituciones, lugares, patrimonios };
+        } catch { /* se muestran las referencias disponibles */ }
+      }
+      referencias = mapasReferencias(listas);
+    }
+    const estado = normalizar(esquema, datos || {});
+    const raiz = el('div', 'documento-bloque');
+    const registro = datosRegistro(esquema, estado);
+    const cabecera = el('header', 'documento-cabecera');
+    cabecera.appendChild(el('div', 'documento-marca', 'H-IMAGO'));
+    cabecera.appendChild(el('h2', 'documento-titulo',
+      registro.titulo || esquema.titulo || 'Bloque de registro'));
+    if (registro.signatura) {
+      cabecera.appendChild(el('p', 'documento-signatura', `SIGNATURA · ${registro.signatura}`));
+    }
+    const meta = [
+      opciones.tipo || esquema.titulo,
+      opciones.categoria,
+      opciones.region,
+      opciones.periodo,
+      opciones.fuente,
+      opciones.proyecto,
+    ].map((valor) => textoDocumento(valor)).filter(Boolean);
+    if (meta.length) cabecera.appendChild(el('p', 'documento-meta', meta.join(' · ')));
+    raiz.appendChild(cabecera);
+    const cuerpo = el('div', 'documento-cuerpo');
+    renderBloquesDocumento(esquema.bloques || [], estado, cuerpo, referencias, { esRaiz: true });
+    if (!cuerpo.children.length) {
+      cuerpo.appendChild(el('p', 'documento-vacio', 'Sin datos registrados.'));
+    }
+    raiz.appendChild(cuerpo);
+    if (opciones.pie) raiz.appendChild(el('p', 'documento-pie', opciones.pie));
+    return raiz;
+  }
+
   async function crearEditor(esquema, datosIniciales, opciones = {}) {
     const proyectoId = opciones.proyectoId;
     const [personas, instituciones, lugares, patrimonios] = await Promise.all([
@@ -1901,7 +2330,10 @@ const BloquesRegistro = (() => {
     };
   }
 
-  return { crearEditor, filaPersona, filaPatrimonio, invalidarCache, tituloRegistro, datosRegistro };
+  return {
+    crearEditor, crearDocumento, filaPersona, filaPatrimonio,
+    invalidarCache, tituloRegistro, datosRegistro,
+  };
 })();
 
 window.BloquesRegistro = BloquesRegistro;

@@ -12,6 +12,7 @@ const path = require('path');
 const crypto = require('crypto');
 const mysql = require('mysql2/promise');
 const relacionesAutomaticas = require('./relaciones-automaticas');
+const { resumenBloqueRegistro } = require('./registro-bloques');
 const { crearEsquemaMySQL } = require('./mysql-esquema');
 const { PoolSQLite, probarSQLite, crearEsquemaSQLite } = require('./sqlite');
 
@@ -24,6 +25,7 @@ const {
   CAMPOS_RESUMEN,
   LIMITES_CAMPOS,
 } = require('./definiciones');
+const { TIPOS_TOKEN, MAX_TOKENS, normalizarClave } = require('../lib/tokens-entidades');
 
 function esHostLocal(host) {
   const valor = String(host || '').trim().toLowerCase();
@@ -597,8 +599,9 @@ class BaseDatos {
         (SELECT COUNT(*) FROM lugares WHERE proyecto_id = ?) AS lugares,
         (SELECT COUNT(*) FROM patrimonios WHERE proyecto_id = ?) AS patrimonios,
         (SELECT COUNT(*) FROM fuentes WHERE proyecto_id = ?) AS fuentes,
-        (SELECT COUNT(*) FROM relaciones WHERE proyecto_id = ?) AS relaciones`,
-      [id, id, id, id, id, id]
+        (SELECT COUNT(*) FROM relaciones WHERE proyecto_id = ?) AS relaciones,
+        (SELECT COUNT(*) FROM coincidencias WHERE proyecto_id = ?) AS coincidencias`,
+      [id, id, id, id, id, id, id]
     );
     return { ...proyecto, estadisticas: stats[0] };
   }
@@ -702,6 +705,131 @@ class BaseDatos {
     const [filas] = await ejecutor.query(`SELECT * FROM ${def.tabla} WHERE id = ?`, [id]);
     if (!filas.length) throw new Error('El registro no existe.');
     return filas[0];
+  }
+
+  /** Clave estable para reconocer una entidad a partir de un token de cuaderno. */
+  claveTokenEntidad(tipo, fila) {
+    if (tipo === 'persona') {
+      const apellidos = normalizarClave(fila && fila.apellidos);
+      const nombre = normalizarClave(fila && fila.nombre);
+      if (!apellidos && !nombre) return null;
+      return `persona\u0000${apellidos}\u0000${nombre}`;
+    }
+    const nombre = normalizarClave(fila && fila.nombre);
+    return nombre ? `${tipo}\u0000\u0000${nombre}` : null;
+  }
+
+  /**
+   * Crea las entidades representadas por tokens de cuaderno.
+   * Reutiliza una única entidad existente por nombre normalizado (sin tildes ni
+   * mayúsculas) y evita duplicados dentro del mismo lote. Si el nombre coincide
+   * con varias fichas, no elige ninguna: lo devuelve en `ambiguos` para que la
+   * interfaz avise y la persona investigadora resuelva el caso.
+   */
+  async crearEntidadesDesdeTokens(proyectoId, tokens) {
+    await this.listo();
+    const pid = await this.validarIdProyecto(proyectoId);
+    if (!Array.isArray(tokens)) throw new Error('Los tokens de entidad no son válidos.');
+    if (tokens.length > MAX_TOKENS) {
+      throw new Error(`Hay demasiados tokens de entidad (máximo ${MAX_TOKENS}).`);
+    }
+
+    const tipos = Object.values(TIPOS_TOKEN);
+    const resumen = {
+      creadas: {},
+      existentes: {},
+      ambiguos: [],
+      entidades: [],
+      total: 0,
+    };
+    for (const tipo of tipos) {
+      resumen.creadas[tipo] = 0;
+      resumen.existentes[tipo] = 0;
+    }
+    if (!tokens.length) return resumen;
+
+    return this.transaccion(async (conexion) => {
+      const existentes = {};
+      for (const tipo of tipos) {
+        const filas = await this.listarEntidadesResumen(tipo, pid, conexion);
+        const mapa = new Map();
+        for (const fila of filas) {
+          const clave = this.claveTokenEntidad(tipo, fila);
+          if (!clave) continue;
+          const lista = mapa.get(clave);
+          if (lista) lista.push(fila);
+          else mapa.set(clave, [fila]);
+        }
+        existentes[tipo] = mapa;
+      }
+
+      const vistos = new Set();
+      for (const token of tokens) {
+        const tipo = token && token.tipo;
+        if (!tipos.includes(tipo)) throw new Error('El tipo de token de entidad no es válido.');
+        const nombre = String(token.nombre || '').trim();
+        const apellidos = String(token.apellidos || '').trim();
+        if (!nombre && !apellidos) continue;
+        if (nombre.length > 255 || apellidos.length > 255) {
+          throw new Error('Uno de los nombres del token es demasiado largo.');
+        }
+
+        const clave = `${tipo}\u0000${normalizarClave(apellidos)}\u0000${normalizarClave(nombre)}`;
+        if (vistos.has(clave)) continue;
+        vistos.add(clave);
+
+        const candidatos = existentes[tipo].get(clave) || [];
+        if (candidatos.length > 1) {
+          resumen.ambiguos.push({
+            tipo,
+            nombre,
+            apellidos,
+            bruto: String(token.bruto || ''),
+            candidatos: candidatos.map((fila) => ({
+              id: fila.id,
+              identificador: fila.identificador || '',
+              nombre: fila.nombre || '',
+              apellidos: fila.apellidos || '',
+            })),
+          });
+          continue;
+        }
+
+        const encontrada = candidatos[0];
+        if (encontrada) {
+          resumen.existentes[tipo]++;
+          resumen.entidades.push({
+            tipo,
+            id: encontrada.id,
+            nombre: encontrada.nombre || '',
+            apellidos: encontrada.apellidos || '',
+            creada: false,
+          });
+          continue;
+        }
+
+        const datos = tipo === 'persona' ? { nombre, apellidos } : { nombre };
+        const nueva = await this.crearEntidad(tipo, pid, datos, conexion, {
+          sinReleer: true,
+          sinTocarProyecto: true,
+        });
+        existentes[tipo].set(clave, [nueva]);
+        resumen.creadas[tipo]++;
+        resumen.entidades.push({
+          tipo,
+          id: nueva.id,
+          nombre: nueva.nombre || '',
+          apellidos: nueva.apellidos || '',
+          creada: true,
+        });
+      }
+
+      if (resumen.entidades.some((entidad) => entidad.creada)) {
+        await this.tocarProyecto(pid, conexion);
+      }
+      resumen.total = resumen.entidades.length + resumen.ambiguos.length;
+      return resumen;
+    });
   }
 
   /** Comprueba que una entidad referenciada pertenece al mismo proyecto. */
@@ -1748,6 +1876,10 @@ class BaseDatos {
       await this.actualizarCuaderno(nuevo.id, {
         contenido: c.contenido || '',
         fojas: this.leerFojas(c.fojas),
+        titulo: c.titulo || '',
+        signatura: c.signatura || '',
+        numerada: Boolean(c.numerada),
+        entidades: Boolean(c.entidades),
       }, ejecutor);
       /* La posición se renumera por fuente al crear cada cuaderno. Conservar
          el número del archivo podía chocar con el índice único o duplicarlo. */
@@ -1785,9 +1917,10 @@ class BaseDatos {
       if (serializadoDatos.length > LIMITE_DATOS_BLOQUE) {
         throw new Error(`El bloque ${b.id} es demasiado grande para importarlo.`);
       }
+      const resumen = resumenBloqueRegistro(b.tipo, datos);
       await ejecutor.query(
-        'UPDATE bloques_registro SET datos = ? WHERE id = ?',
-        [serializadoDatos, nuevo.id]
+        'UPDATE bloques_registro SET datos = ?, titulo = ?, signatura = ? WHERE id = ?',
+        [serializadoDatos, resumen.titulo, resumen.signatura, nuevo.id]
       );
       await this.actualizarReferenciasBloque(nuevo.id, b.tipo, datos, ejecutor);
       mapaBloque[b.id] = nuevo.id;
@@ -1927,7 +2060,7 @@ class BaseDatos {
   async listarCuadernosResumen(fuenteId) {
     await this.listo();
     const [filas] = await this.pool.query(
-      `SELECT id, fuente_id, posicion, fojas,
+      `SELECT id, fuente_id, posicion, titulo, signatura, fojas, numerada, entidades,
               LENGTH(contenido) AS longitud,
               SUBSTR(contenido, 1, 240) AS vista_previa
        FROM cuadernos WHERE fuente_id = ? ORDER BY posicion ASC, id ASC`,
@@ -1969,24 +2102,70 @@ class BaseDatos {
     return { ...filas[0], fojas: this.leerFojas(filas[0].fojas) };
   }
 
-  async actualizarCuaderno(id, { contenido, fojas }, ejecutor = this.pool) {
+  async actualizarCuaderno(id, {
+    contenido, fojas, titulo, signatura, numerada, entidades,
+  } = {}, ejecutor = this.pool) {
     await this.listo();
     if (ejecutor === this.pool) {
-      return this.transaccion((conexion) => this.actualizarCuaderno(id, { contenido, fojas }, conexion));
+      return this.transaccion((conexion) => this.actualizarCuaderno(
+        id, { contenido, fojas, titulo, signatura, numerada, entidades }, conexion
+      ));
     }
-    if (contenido != null && typeof contenido !== 'string') {
-      throw new Error('El contenido del cuaderno no es válido.');
+    const asignaciones = [];
+    const valores = [];
+    if (contenido !== undefined) {
+      if (contenido != null && typeof contenido !== 'string') {
+        throw new Error('El contenido del cuaderno no es válido.');
+      }
+      const texto = String(contenido ?? '');
+      if (texto.length > LIMITE_CONTENIDO_CUADERNO) {
+        throw new Error(
+          `La transcripción es demasiado grande (máximo ${Math.round(LIMITE_CONTENIDO_CUADERNO / 1024 / 1024)} MB).`
+        );
+      }
+      asignaciones.push('contenido = ?');
+      valores.push(texto);
     }
-    const texto = String(contenido ?? '');
-    if (texto.length > LIMITE_CONTENIDO_CUADERNO) {
-      throw new Error(
-        `La transcripción es demasiado grande (máximo ${Math.round(LIMITE_CONTENIDO_CUADERNO / 1024 / 1024)} MB).`
-      );
+    if (fojas !== undefined) {
+      const normalizadas = this.leerFojas(JSON.stringify(Array.isArray(fojas) ? fojas : []));
+      asignaciones.push('fojas = ?');
+      valores.push(JSON.stringify(normalizadas));
     }
-    const normalizadas = this.leerFojas(JSON.stringify(Array.isArray(fojas) ? fojas : []));
+    if (titulo !== undefined) {
+      if (titulo != null && typeof titulo !== 'string') {
+        throw new Error('El título del cuaderno no es válido.');
+      }
+      const texto = String(titulo ?? '').trim();
+      if (texto.length > 400) {
+        throw new Error('El título del cuaderno es demasiado largo (máximo 400 caracteres).');
+      }
+      asignaciones.push('titulo = ?');
+      valores.push(texto);
+    }
+    if (signatura !== undefined) {
+      if (signatura != null && typeof signatura !== 'string') {
+        throw new Error('La signatura del cuaderno no es válida.');
+      }
+      const texto = String(signatura ?? '').trim();
+      if (texto.length > 255) {
+        throw new Error('La signatura del cuaderno es demasiado larga (máximo 255 caracteres).');
+      }
+      asignaciones.push('signatura = ?');
+      valores.push(texto);
+    }
+    for (const [campo, valor] of [['numerada', numerada], ['entidades', entidades]]) {
+      if (valor === undefined) continue;
+      if (typeof valor !== 'boolean' && valor !== 0 && valor !== 1) {
+        throw new Error(`El modo «${campo}» del cuaderno no es válido.`);
+      }
+      asignaciones.push(`${campo} = ?`);
+      valores.push(valor ? 1 : 0);
+    }
+    if (!asignaciones.length) return true;
+    valores.push(id);
     const [res] = await ejecutor.query(
-      'UPDATE cuadernos SET contenido = ?, fojas = ?, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = ?',
-      [texto, JSON.stringify(normalizadas), id]
+      `UPDATE cuadernos SET ${asignaciones.join(', ')}, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = ?`,
+      valores
     );
     if (!res.affectedRows && !(await this.existeRegistro('cuadernos', id, ejecutor))) {
       throw new Error('El cuaderno no existe o no se pudo actualizar.');
@@ -2049,8 +2228,8 @@ class BaseDatos {
       ? "(datos IS NULL OR TRIM(datos) = '' OR (json_valid(datos) AND SUBSTR(TRIM(datos), 1, 1) = '{')) AS datos_validos"
       : "(datos IS NULL OR TRIM(datos) = '' OR (JSON_VALID(datos) AND LEFT(TRIM(datos), 1) = '{')) AS datos_validos";
     const [filas] = await this.pool.query(
-      `SELECT id, fuente_id, periodo, region, tipo, categoria, fecha_creacion,
-              LENGTH(datos) AS longitud,
+      `SELECT id, fuente_id, periodo, region, tipo, categoria, titulo, signatura,
+              fecha_creacion, LENGTH(datos) AS longitud,
               SUBSTR(datos, 1, 240) AS vista_previa,
               ${valido}
        FROM bloques_registro WHERE fuente_id = ? ORDER BY id ASC`,
@@ -2105,8 +2284,10 @@ class BaseDatos {
     if (periodo && String(periodo).length > 40) throw new Error('El periodo del bloque es demasiado largo.');
     if (region && String(region).length > 60) throw new Error('La región del bloque es demasiado larga.');
     const [res] = await ejecutor.query(
-      'INSERT INTO bloques_registro (fuente_id, periodo, region, tipo, categoria, datos) VALUES (?, ?, ?, ?, ?, ?)',
-      [fuenteId, periodo || 'siglos-xviii-xix', region || 'hispanoamerica', tipo, categoria || null, '{}']
+      `INSERT INTO bloques_registro
+         (fuente_id, periodo, region, tipo, categoria, titulo, signatura, datos)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [fuenteId, periodo || 'siglos-xviii-xix', region || 'hispanoamerica', tipo, categoria || null, '', '', '{}']
     );
     const [filas] = await ejecutor.query('SELECT * FROM bloques_registro WHERE id = ?', [res.insertId]);
     await this.tocarProyecto(await this.proyectoDeFuente(fuenteId, ejecutor), ejecutor);
@@ -2127,14 +2308,17 @@ class BaseDatos {
         `El bloque de registro es demasiado grande (máximo ${Math.round(LIMITE_DATOS_BLOQUE / 1024 / 1024)} MB).`
       );
     }
+    const [metaBloque] = await ejecutor.query('SELECT tipo FROM bloques_registro WHERE id = ?', [id]);
+    const resumen = resumenBloqueRegistro(metaBloque[0]?.tipo, datos);
     const [res] = await ejecutor.query(
-      'UPDATE bloques_registro SET datos = ?, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = ?',
-      [serializado, id]
+      `UPDATE bloques_registro
+       SET datos = ?, titulo = ?, signatura = ?, fecha_modificacion = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [serializado, resumen.titulo, resumen.signatura, id]
     );
     if (!res.affectedRows && !(await this.existeRegistro('bloques_registro', id, ejecutor))) {
       throw new Error('El bloque de registro no existe.');
     }
-    const [metaBloque] = await ejecutor.query('SELECT tipo FROM bloques_registro WHERE id = ?', [id]);
     await this.actualizarReferenciasBloque(id, metaBloque[0]?.tipo, datos, ejecutor);
     await relacionesAutomaticas.reconciliarBloque(this, id, ejecutor);
     const [proyecto] = await ejecutor.query(
@@ -2482,9 +2666,12 @@ class BaseDatos {
       );
       exclusionesImportadas++;
     }
+    const resumen = resumenBloqueRegistro(destino.tipo, datos);
     await ejecutor.query(
-      'UPDATE bloques_registro SET datos = ?, fecha_modificacion = CURRENT_TIMESTAMP WHERE id = ?',
-      [JSON.stringify(datos), id]
+      `UPDATE bloques_registro
+       SET datos = ?, titulo = ?, signatura = ?, fecha_modificacion = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [JSON.stringify(datos), resumen.titulo, resumen.signatura, id]
     );
     await this.actualizarReferenciasBloque(id, destino.tipo, datos, ejecutor);
     await relacionesAutomaticas.reconciliarBloque(this, id, ejecutor);
@@ -2500,6 +2687,70 @@ class BaseDatos {
       homonimosPreservados,
       exclusionesImportadas,
     };
+  }
+
+  /** Importa un bloque exportado como una tarjeta nueva en la fuente. */
+  async importarBloqueRegistroNuevo(fuenteId, obj) {
+    await this.listo();
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+      throw new Error('El archivo no contiene un bloque de registro válido.');
+    }
+    if (!obj.tipo) throw new Error('El archivo no indica el tipo de bloque.');
+    return this.transaccion(async (conexion) => {
+      const nuevo = await this.crearBloqueRegistro(fuenteId, {
+        periodo: obj.periodo,
+        region: obj.region,
+        tipo: obj.tipo,
+        categoria: obj.categoria,
+      }, conexion);
+      return this.importarBloqueRegistro(nuevo.id, obj, conexion);
+    });
+  }
+
+  /** Importa un conjunto de bloques exportados en una sola transacción. */
+  async importarBloquesRegistroNuevo(fuenteId, objetos) {
+    await this.listo();
+    if (!Array.isArray(objetos) || !objetos.length) {
+      throw new Error('El lote no contiene bloques de registro.');
+    }
+    for (const obj of objetos) {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+        throw new Error('El lote contiene un bloque de registro no válido.');
+      }
+      if (!obj.tipo) throw new Error('El lote contiene un bloque sin tipo.');
+    }
+    return this.transaccion(async (conexion) => {
+      const resultados = [];
+      for (const obj of objetos) {
+        const nuevo = await this.crearBloqueRegistro(fuenteId, {
+          periodo: obj.periodo,
+          region: obj.region,
+          tipo: obj.tipo,
+          categoria: obj.categoria,
+        }, conexion);
+        resultados.push(await this.importarBloqueRegistro(nuevo.id, obj, conexion));
+      }
+      const creadas = { persona: 0, institucion: 0, lugar: 0, patrimonio: 0 };
+      const reutilizadas = { persona: 0, institucion: 0, lugar: 0, patrimonio: 0 };
+      let homonimosPreservados = 0;
+      let exclusionesImportadas = 0;
+      for (const resultado of resultados) {
+        for (const tipo of Object.keys(creadas)) {
+          creadas[tipo] += Number(resultado.creadas?.[tipo] || 0);
+          reutilizadas[tipo] += Number(resultado.reutilizadas?.[tipo] || 0);
+        }
+        homonimosPreservados += Number(resultado.homonimosPreservados || 0);
+        exclusionesImportadas += Number(resultado.exclusionesImportadas || 0);
+      }
+      return {
+        importados: resultados.length,
+        bloques: resultados.map((resultado) => resultado.bloque),
+        creadas,
+        reutilizadas,
+        homonimosPreservados,
+        exclusionesImportadas,
+      };
+    });
   }
 
   /* ---------------------------------------------------------------- */

@@ -137,6 +137,9 @@ test('Búsqueda general: entidades, relaciones, bloques, transcripciones y coinc
     const coincidencia = await db.buscarGlobal(proyecto.id, { texto: 'parentesco' });
     assert.ok(coincidencia.resultados.coincidencias.length >= 1);
 
+    const proyectoConteo = await db.obtenerProyecto(proyecto.id);
+    assert.equal(Number(proyectoConteo.estadisticas.coincidencias), 1);
+
     const soloLugares = await db.buscarGlobal(proyecto.id, {
       tiposEntidad: ['lugar'],
       forzar: true,

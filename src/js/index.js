@@ -302,4 +302,26 @@ $('#btn-estado-config').addEventListener('click', () => {
   });
 });
 
+const btnActualizar = $('#btn-actualizar');
+const textoActualizar = $('#btn-actualizar-texto');
+if (btnActualizar) {
+  btnActualizar.addEventListener('click', async () => {
+    btnActualizar.disabled = true;
+    if (textoActualizar) textoActualizar.textContent = 'Comprobando…';
+    try {
+      const r = await llamar(api.comprobarActualizaciones());
+      if (r && r.omitido) {
+        aviso('La comprobación de actualizaciones está desactivada en este equipo.');
+      } else if (r && r.actualizado) {
+        aviso('No hay actualizaciones disponibles.', 'exito');
+      }
+    } catch (err) {
+      aviso(err.message, 'error');
+    } finally {
+      btnActualizar.disabled = false;
+      if (textoActualizar) textoActualizar.textContent = 'Actualizaciones';
+    }
+  });
+}
+
 comprobarConexion();

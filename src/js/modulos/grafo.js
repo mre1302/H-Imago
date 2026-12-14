@@ -893,7 +893,9 @@ MODULOS.grafo = {
     canvas.style.touchAction = 'none';
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'Grafo de relaciones históricas del proyecto');
+    canvas.setAttribute('aria-label',
+      'Grafo de relaciones históricas. Usa las flechas para moverte entre entidades, '
+      + 'Enter para abrir la ficha y Escape para quitar la selección.');
     const tooltipArista = el('div', 'grafo-tooltip-arista');
     tooltipArista.hidden = true;
     const panel = el('div', 'grafo-info oculto');

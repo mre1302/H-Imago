@@ -547,6 +547,12 @@ MODULOS.busqueda = (() => {
 
   function tarjetaRelacion(item) {
     const categoria = (typeof categoriaRelacion === 'function' && categoriaRelacion(item.tipoRelacion)) || 'Relación';
+    const lados = typeof etiquetasRelacion === 'function'
+      ? etiquetasRelacion(item.tipoRelacion)
+      : { origen: item.tipoRelacion, destino: item.tipoRelacion };
+    const etiquetasVisibles = lados.origen === lados.destino
+      ? lados.origen
+      : `${lados.origen} / ${lados.destino}`;
     const fechas = [
       item.anioInicio != null || item.anioFin != null
         ? `${item.anioInicio ?? '¿?'} – ${item.anioFin ?? '¿?'}`
@@ -561,7 +567,7 @@ MODULOS.busqueda = (() => {
       : (item.procedencia === 'EDITADA' ? 'Editada' : '');
     return crearTarjeta({
       clase: 'busqueda-relacion',
-      badge: `${categoria} · ${item.tipoRelacion}`,
+      badge: `${categoria} · ${etiquetasVisibles}`,
       titulo: `${item.origen.nombre} ${
         typeof window.flechaRelacion === 'function'
           ? window.flechaRelacion(item.tipoRelacion)

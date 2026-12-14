@@ -1,12 +1,15 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, session } = require('electron');
+const {
+  app, BrowserWindow, ipcMain, dialog, shell, safeStorage, Menu, session, net, clipboard,
+} = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
 const { Worker } = require('worker_threads');
 const { fileURLToPath } = require('url');
 const db = require('./db/database');
+const { respaldarMySQL } = require('./db/respaldo');
 const { dentroDe, rutaPermitida, resolverRutaReal } = require('./lib/rutas');
 const { normalizarTipoRelacion } = require('./db/definiciones');
 const {
@@ -18,11 +21,20 @@ const {
 const { restriccionRelacion, relacionPermitida } = require('./src/js/modulos/taxonomia-relaciones');
 const { inspeccionarSQLite } = require('./db/sqlite');
 const { recolectarSugerenciasBloques } = require('./lib/sugerencias-bloques');
+const { serializarCuaderno, parsearCuaderno } = require('./lib/cuadernos-md');
+const { extraerTokensEntidades } = require('./lib/tokens-entidades');
+const { compararVersiones } = require('./lib/actualizaciones');
 
 let ventana = null;
 let configCache = null;
+let passwordSesion = null;
 const analisisEjecuciones = new Map();
 let analisisSecuencia = 0;
+
+const TILES_POR_DEFECTO = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATRIBUCION_POR_DEFECTO = '© OpenStreetMap contributors';
+const REPOSITORIO_ACTUALIZACIONES = process.env.HIMAGO_REPOSITORIO_ACTUALIZACIONES
+  || 'mre1302/H-Imago';
 
 /* ------------------------------------------------------------------ */
 /* Configuración persistente (SQLite local o MySQL/MariaDB de equipo)  */
@@ -51,6 +63,36 @@ function expandirRuta(ruta) {
 function validarConfigEntrada(cfg) {
   if (!objetoValido(cfg)) throw new Error('Configuración no válida.');
   const datos = { ...cfg };
+  if (datos.mapaTiles != null) {
+    if (typeof datos.mapaTiles !== 'string') {
+      throw new Error('La plantilla de teselas del mapa no es válida.');
+    }
+    const plantilla = datos.mapaTiles.trim();
+    if (plantilla.length > 600) {
+      throw new Error('La plantilla de teselas del mapa es demasiado larga.');
+    }
+    if (plantilla && !/^https:\/\//i.test(plantilla)) {
+      throw new Error('La plantilla de teselas debe usar HTTPS.');
+    }
+    if (plantilla && (!plantilla.includes('{z}') || !plantilla.includes('{x}')
+      || !plantilla.includes('{y}'))) {
+      throw new Error('La plantilla de teselas debe contener {z}, {x} e {y}.');
+    }
+    if (plantilla.includes('\u0000') || /[\r\n]/.test(plantilla)) {
+      throw new Error('La plantilla de teselas contiene caracteres no válidos.');
+    }
+  }
+  if (datos.mapaAtribucion != null) {
+    if (typeof datos.mapaAtribucion !== 'string') {
+      throw new Error('La atribución del mapa no es válida.');
+    }
+    if (String(datos.mapaAtribucion).length > 400) {
+      throw new Error('La atribución del mapa es demasiado larga.');
+    }
+    if (String(datos.mapaAtribucion).includes('\u0000')) {
+      throw new Error('La atribución del mapa contiene caracteres no válidos.');
+    }
+  }
   if (datos.motor === 'mysql' || (!datos.motor && datos.host)) {
     const campos = [
       ['host', 255, true], ['user', 128, false], ['password', 2048, false],
@@ -105,13 +147,53 @@ function normalizarConfig(cfg) {
       ssl: datos.ssl === undefined ? !esHostLocal(host) : booleanoConfig(datos.ssl),
       sslVerificar: datos.sslVerificar === undefined ? true : booleanoConfig(datos.sslVerificar),
       sslCa: datos.sslCa ? String(datos.sslCa) : '',
+      mapaTiles: String(datos.mapaTiles || TILES_POR_DEFECTO).trim() || TILES_POR_DEFECTO,
+      mapaAtribucion: String(datos.mapaAtribucion ?? ATRIBUCION_POR_DEFECTO).trim(),
     };
   }
   const valor = expandirRuta(datos.ruta);
   const absoluta = path.isAbsolute(valor)
     ? valor
     : path.resolve(app.getPath('documents'), valor);
-  return { motor: 'sqlite', ruta: path.resolve(absoluta) };
+  return {
+    motor: 'sqlite',
+    ruta: path.resolve(absoluta),
+    mapaTiles: String(datos.mapaTiles || TILES_POR_DEFECTO).trim() || TILES_POR_DEFECTO,
+    mapaAtribucion: String(datos.mapaAtribucion ?? ATRIBUCION_POR_DEFECTO).trim(),
+  };
+}
+
+/** Solo se persiste la contraseña si el sistema ofrece un almacén real.
+    En Linux, «basic_text» no cifra de forma efectiva: en ese caso la
+    contraseña queda únicamente en memoria durante la sesión. */
+function almacenClavesSeguro() {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return false;
+    if (process.platform === 'linux'
+      && typeof safeStorage.getSelectedStorageBackend === 'function'
+      && safeStorage.getSelectedStorageBackend() === 'basic_text') {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function escribirConfigPersistente(datos) {
+  const destino = rutaConfig();
+  fs.mkdirSync(path.dirname(destino), { recursive: true });
+  const temporal = `${destino}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    fs.writeFileSync(temporal, JSON.stringify(datos, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    try { fs.chmodSync(temporal, 0o600); } catch { /* Windows no usa mode */ }
+    fs.renameSync(temporal, destino);
+  } finally {
+    try { if (fs.existsSync(temporal)) fs.unlinkSync(temporal); } catch { /* ya renombrado */ }
+  }
 }
 
 function leerConfig() {
@@ -127,10 +209,13 @@ function leerConfig() {
       try {
         if (safeStorage.isEncryptionAvailable()) {
           datos.password = safeStorage.decryptString(Buffer.from(String(datos.passwordCifrada), 'base64'));
-          if (process.platform === 'linux'
-            && typeof safeStorage.getSelectedStorageBackend === 'function'
-            && safeStorage.getSelectedStorageBackend() === 'basic_text') {
-            avisoConfig = 'El sistema no ofrece un almacén de claves seguro: la contraseña se guarda con protección básica del sistema de archivos.';
+          if (!almacenClavesSeguro()) {
+            passwordSesion = datos.password;
+            avisoConfig = 'El sistema no ofrece un almacén de claves seguro. '
+              + 'La contraseña MySQL se usará solo durante esta sesión y se ha retirado del disco.';
+            const persistente = { ...crudo };
+            delete persistente.passwordCifrada;
+            try { escribirConfigPersistente(persistente); } catch { /* sin permisos */ }
           }
         } else if (!datos.password) {
           datos.password = '';
@@ -142,7 +227,9 @@ function leerConfig() {
       }
     }
     delete datos.passwordCifrada;
-    configCache = normalizarConfig(datos);
+    const normalizada = normalizarConfig(datos);
+    if (passwordSesion) normalizada.password = passwordSesion;
+    configCache = normalizada;
     return avisoConfig ? { ...configCache, avisoConfig } : { ...configCache };
   } catch (err) {
     if (fs.existsSync(ruta)) {
@@ -163,27 +250,24 @@ function guardarConfig(cfg) {
   const datos = { ...limpia };
   let avisoCifrado = null;
   if (limpia.motor === 'mysql' && limpia.password) {
-    try {
-      if (safeStorage.isEncryptionAvailable()) {
+    if (almacenClavesSeguro()) {
+      try {
         datos.passwordCifrada = safeStorage.encryptString(limpia.password).toString('base64');
         delete datos.password;
-      } else {
-        avisoCifrado = 'El sistema no ofrece un almacén de claves seguro: la contraseña se guardará con protección básica del sistema de archivos.';
+        passwordSesion = limpia.password;
+      } catch {
+        passwordSesion = limpia.password;
+        delete datos.password;
+        avisoCifrado = 'No se pudo cifrar la contraseña. Se usará solo durante esta sesión y no se guardará en disco.';
       }
-    } catch {
-      avisoCifrado = 'No se pudo cifrar la contraseña; se guardará con protección básica del sistema de archivos.';
+    } else {
+      passwordSesion = limpia.password;
+      delete datos.password;
+      avisoCifrado = 'El sistema no ofrece un almacén de claves seguro. '
+        + 'La contraseña se usará solo durante esta sesión y no se guardará en disco.';
     }
   }
-  const destino = rutaConfig();
-  fs.mkdirSync(path.dirname(destino), { recursive: true });
-  const temporal = `${destino}.tmp-${process.pid}-${Date.now()}`;
-  try {
-    fs.writeFileSync(temporal, JSON.stringify(datos, null, 2), { encoding: 'utf8', mode: 0o600 });
-    try { fs.chmodSync(temporal, 0o600); } catch { /* Windows no usa mode */ }
-    fs.renameSync(temporal, destino);
-  } finally {
-    try { if (fs.existsSync(temporal)) fs.unlinkSync(temporal); } catch { /* ya renombrado */ }
-  }
+  escribirConfigPersistente(datos);
   configCache = limpia;
   avisoConfig = avisoCifrado;
   return avisoCifrado ? { ...limpia, avisoConfig: avisoCifrado } : limpia;
@@ -513,6 +597,33 @@ async function leerJsonDeArchivo(origen) {
   }
 }
 
+/** Lee uno o varios bloques H-IMAGO de un JSON: objeto único, array o lote. */
+function bloquesDeTextoJson(texto, archivo) {
+  let obj;
+  try {
+    obj = JSON.parse(String(texto || '').replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error(`El archivo «${path.basename(String(archivo || 'seleccionado'))}» no contiene un JSON válido.`);
+  }
+  let lista;
+  if (Array.isArray(obj)) lista = obj;
+  else if (obj && Array.isArray(obj.bloques)) lista = obj.bloques;
+  else lista = [obj];
+  if (!lista.length) {
+    throw new Error(`El archivo «${path.basename(String(archivo || 'seleccionado'))}» no contiene bloques.`);
+  }
+  for (const bloque of lista) {
+    if (!bloque || typeof bloque !== 'object' || Array.isArray(bloque)
+      || bloque.formato !== 'h-imago-bloque-registro') {
+      throw new Error(
+        `El archivo «${path.basename(String(archivo || 'seleccionado'))}» `
+        + 'no es un bloque de registro exportado por H-IMAGO.'
+      );
+    }
+  }
+  return lista;
+}
+
 /* ------------------------------------------------------------------ */
 /* Envoltorio de manejadores IPC: devuelve {ok, datos|error}           */
 /* ------------------------------------------------------------------ */
@@ -643,9 +754,149 @@ function exigirMismaConexionParaPassword(cfg) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Comprobación manual de actualizaciones (GitHub Releases)            */
+/* ------------------------------------------------------------------ */
+
+function mostrarMensaje(opciones) {
+  return ventana
+    ? dialog.showMessageBox(ventana, opciones)
+    : dialog.showMessageBox(opciones);
+}
+
+async function consultarUltimaVersionAPI(control) {
+  const respuesta = await net.fetch(
+    `https://api.github.com/repos/${REPOSITORIO_ACTUALIZACIONES}/releases/latest`,
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'H-IMAGO-update-check',
+      },
+      signal: control.signal,
+    }
+  );
+  if (!respuesta.ok) throw new Error(`GitHub API respondió ${respuesta.status}.`);
+  const datos = await respuesta.json();
+  return {
+    version: String(datos.tag_name || datos.name || '').replace(/^v/i, ''),
+    url: String(datos.html_url || ''),
+    nombre: String(datos.name || datos.tag_name || ''),
+    publicado: String(datos.published_at || ''),
+  };
+}
+
+/** Sin token, la API de GitHub puede limitar la petición. La página de la
+    última publicación redirige a /releases/tag/<versión> y no consume cuota. */
+async function consultarUltimaVersionHTML(control) {
+  const respuesta = await net.fetch(
+    `https://github.com/${REPOSITORIO_ACTUALIZACIONES}/releases/latest`,
+    {
+      headers: { 'User-Agent': 'H-IMAGO-update-check' },
+      signal: control.signal,
+    }
+  );
+  if (!respuesta.ok) throw new Error(`GitHub respondió ${respuesta.status}.`);
+  const urlFinal = String(respuesta.url || '');
+  const patronTag = /\/releases\/tag\/(v?\d+(?:\.\d+){1,3}(?:[._-][A-Za-z0-9.]+)?)/i;
+  let coincidencia = patronTag.exec(urlFinal);
+  if (!coincidencia) {
+    const html = await respuesta.text();
+    coincidencia = patronTag.exec(html);
+  }
+  if (!coincidencia) return null;
+  const etiqueta = decodeURIComponent(coincidencia[1]);
+  return {
+    version: etiqueta.replace(/^v/i, ''),
+    url: urlFinal,
+    nombre: etiqueta,
+    publicado: '',
+  };
+}
+
+async function consultarUltimaVersion() {
+  const control = new AbortController();
+  const temporizador = setTimeout(() => control.abort(), 12000);
+  try {
+    try {
+      return await consultarUltimaVersionAPI(control);
+    } catch (errApi) {
+      try {
+        const alternativa = await consultarUltimaVersionHTML(control);
+        if (alternativa) return alternativa;
+        throw new Error('la página de publicaciones no contiene una etiqueta de versión');
+      } catch (errHtml) {
+        throw new Error(`API: ${errApi.message}; página: ${errHtml.message}`);
+      }
+    }
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
+async function comprobarActualizaciones() {
+  if (process.env.HIMAGO_SIN_ACTUALIZACIONES === '1') {
+    return { omitido: true, motivo: 'desactivado' };
+  }
+  const actual = app.getVersion();
+  let ultima;
+  try {
+    ultima = await consultarUltimaVersion();
+  } catch (err) {
+    throw new Error(`No se pudo comprobar si hay actualizaciones: ${err.message}`);
+  }
+  const hayNueva = Boolean(ultima.version) && compararVersiones(ultima.version, actual) > 0;
+  if (!hayNueva) {
+    return { actualizado: true, versionInstalada: actual, ultima: ultima.version };
+  }
+  const eleccion = await mostrarMensaje({
+    type: 'info',
+    title: 'Actualización disponible',
+    message: `Hay una nueva versión de H-IMAGO: ${ultima.version}`,
+    detail: `Versión instalada: ${actual}\n\nPuedes descargarla desde la página de publicaciones del proyecto.`,
+    buttons: ['Abrir página de descarga', 'Más tarde'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (eleccion.response === 0 && /^https:\/\/github\.com\//i.test(ultima.url)) {
+    await shell.openExternal(ultima.url).catch(() => {});
+  }
+  return {
+    actualizado: false,
+    versionInstalada: actual,
+    ultima: ultima.version,
+    url: ultima.url,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Copias de seguridad                                                 */
+/* ------------------------------------------------------------------ */
+
+function fechaArchivo() {
+  return new Date().toISOString().replace(/[:.]/g, '-');
+}
+
 function registrarIPC() {
   ipcMain.on('app:salir', (evento) => {
     if (remitentePermitido(evento)) app.quit();
+  });
+
+  gestionar('app:comprobar-actualizaciones', () => comprobarActualizaciones());
+
+  gestionar('app:diagnostico', async () => {
+    const lineas = [
+      `H-IMAGO ${app.getVersion()}`,
+      `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
+      `Sistema: ${process.platform} ${process.arch} (${os.release()})`,
+      `Empaquetado: ${app.isPackaged ? 'sí' : 'no'}`,
+      `Sandbox de Chromium: ${app.commandLine.hasSwitch('no-sandbox') ? 'desactivado por lanzador' : 'activo'}`,
+      `Base de datos: ${db.estaConectado() ? `${db.motor}${db.config?.database ? ` (${db.config.database})` : ''}` : 'sin conexión'}`,
+      db.motor === 'sqlite' && db.config?.ruta ? `Archivo SQLite: ${db.config.ruta}` : null,
+      `Fecha del diagnóstico: ${new Date().toISOString()}`,
+    ].filter(Boolean);
+    const texto = lineas.join('\n');
+    clipboard.writeText(texto);
+    return { texto, copiado: true };
   });
 
   gestionar('config:obtener', () => {
@@ -708,6 +959,36 @@ function registrarIPC() {
     database: db.config?.database,
     ruta: db.config?.ruta,
   }));
+
+  gestionar('db:respaldo', async (destino = null) => {
+    if (!db.estaConectado()) throw new Error('No hay ninguna base de datos conectada.');
+    if (db.motor === 'sqlite') {
+      let objetivo = destino;
+      if (!objetivo) {
+        const opciones = {
+          title: 'Guardar copia de seguridad de la base SQLite',
+          defaultPath: `himago-copia-${fechaArchivo()}.db`,
+          filters: [{ name: 'Base de datos SQLite', extensions: ['db'] }],
+        };
+        const res = ventana
+          ? await dialog.showSaveDialog(ventana, opciones)
+          : await dialog.showSaveDialog(opciones);
+        if (res.canceled || !res.filePath) return { cancelado: true };
+        objetivo = res.filePath;
+      }
+      if (destino && !rutaPermitida(destino, basesPermitidas())) {
+        throw new Error('La ruta de la copia no está permitida.');
+      }
+      validarDestinoEscritura(objetivo);
+      await db.pool.respaldo(objetivo);
+      return { ruta: objetivo, motor: 'sqlite' };
+    }
+    const ruta = await respaldarMySQL(db.config);
+    if (!ruta) {
+      throw new Error('No se pudo crear la copia de MySQL. Comprueba que mysqldump está instalado y accesible.');
+    }
+    return { ruta, motor: 'mysql' };
+  });
 
   gestionar('proyecto:listar', async () => db.listarProyectos());
   gestionar('proyecto:crear', async (datos) => {
@@ -919,11 +1200,73 @@ function registrarIPC() {
     await db.verificarCuadernoProyecto(id, proyectoId);
     return db.actualizarCuaderno(id, datos);
   });
+  gestionar('cuaderno:crear-entidades', async (id, proyectoId, texto) => {
+    if (!idValido(id)) throw new Error('Identificador no válido.');
+    if (!idValido(proyectoId)) throw new Error('Identificador de proyecto no válido.');
+    if (typeof texto !== 'string') throw new Error('El texto del cuaderno no es válido.');
+    if (Buffer.byteLength(texto, 'utf8') > 20 * 1024 * 1024) {
+      throw new Error('El cuaderno es demasiado grande para crear entidades.');
+    }
+    await db.verificarCuadernoProyecto(id, proyectoId);
+    const extraidos = extraerTokensEntidades(texto);
+    const resultado = await db.crearEntidadesDesdeTokens(proyectoId, extraidos.tokens);
+    return { ...resultado, invalidos: extraidos.invalidos.length };
+  });
   gestionar('cuaderno:eliminar', async (id, proyectoId) => {
     if (!idValido(id)) throw new Error('Identificador no válido.');
     if (!idValido(proyectoId)) throw new Error('Identificador de proyecto no válido.');
     await db.verificarCuadernoProyecto(id, proyectoId);
     return db.eliminarCuaderno(id);
+  });
+
+  /* Descargar / importar un cuaderno en el formato Markdown propio de H-IMAGO. */
+  gestionar('cuaderno:exportar', async (id, proyectoId, destino = null) => {
+    if (!idValido(id)) throw new Error('Identificador no válido.');
+    if (!idValido(proyectoId)) throw new Error('Identificador de proyecto no válido.');
+    await db.verificarCuadernoProyecto(id, proyectoId);
+    if (destino && !rutaPermitida(destino, basesPermitidas())) {
+      throw new Error('La ruta de exportación no está permitida.');
+    }
+    const cuaderno = await db.obtenerCuaderno(id);
+    if (!destino) {
+      const nombre = cuaderno.titulo || cuaderno.signatura || `cuaderno-${id}`;
+      const opciones = {
+        title: 'Descargar cuaderno',
+        defaultPath: `${nombreArchivoSeguro(nombre)}.md`,
+        filters: [{ name: 'Cuaderno H-IMAGO', extensions: ['md'] }],
+      };
+      const res = ventana
+        ? await dialog.showSaveDialog(ventana, opciones)
+        : await dialog.showSaveDialog(opciones);
+      if (res.canceled || !res.filePath) return { cancelado: true };
+      destino = res.filePath;
+    }
+    await escribirArchivoPrivado(destino, serializarCuaderno(cuaderno));
+    return { cancelado: false, ruta: destino, titulo: cuaderno.titulo || '' };
+  });
+
+  gestionar('cuaderno:importar', async (id, proyectoId, origen = null) => {
+    if (!idValido(id)) throw new Error('Identificador no válido.');
+    if (!idValido(proyectoId)) throw new Error('Identificador de proyecto no válido.');
+    await db.verificarCuadernoProyecto(id, proyectoId);
+    if (origen && !rutaPermitida(origen, basesPermitidas())) {
+      throw new Error('La ruta de importación no está permitida.');
+    }
+    if (!origen) {
+      const opciones = {
+        title: 'Importar cuaderno',
+        properties: ['openFile'],
+        filters: [{ name: 'Cuaderno H-IMAGO', extensions: ['md'] }],
+      };
+      const res = ventana
+        ? await dialog.showOpenDialog(ventana, opciones)
+        : await dialog.showOpenDialog(opciones);
+      if (res.canceled || !res.filePaths.length) return { cancelado: true };
+      origen = res.filePaths[0];
+    }
+    const datos = parsearCuaderno(await leerJsonDeArchivo(origen));
+    await db.actualizarCuaderno(id, datos);
+    return { cancelado: false, archivo: origen, cuaderno: datos };
   });
 
   gestionar('bloque:listar', async (fuenteId, proyectoId) => {
@@ -1012,6 +1355,74 @@ function registrarIPC() {
     }
     const resultado = await db.importarBloqueRegistro(id, obj);
     return { cancelado: false, archivo: origen, ...resultado };
+  });
+
+  /* Importar bloques como tarjetas nuevas, no sobre una tarjeta existente. */
+  gestionar('bloque:importar-nuevo', async (fuenteId, proyectoId, origen = null) => {
+    if (!idValido(fuenteId)) throw new Error('Identificador no válido.');
+    if (!idValido(proyectoId)) throw new Error('Identificador de proyecto no válido.');
+    await db.verificarFuenteProyecto(fuenteId, proyectoId);
+    if (origen && !rutaPermitida(origen, basesPermitidas())) {
+      throw new Error('La ruta de importación no está permitida.');
+    }
+    if (!origen) {
+      const opciones = {
+        title: 'Importar bloque de registro',
+        properties: ['openFile'],
+        filters: [{ name: 'Bloque H-IMAGO', extensions: ['json'] }],
+      };
+      const res = ventana
+        ? await dialog.showOpenDialog(ventana, opciones)
+        : await dialog.showOpenDialog(opciones);
+      if (res.canceled || !res.filePaths.length) return { cancelado: true };
+      origen = res.filePaths[0];
+    }
+    const bloques = bloquesDeTextoJson(await leerJsonDeArchivo(origen), origen);
+    if (bloques.length !== 1) {
+      throw new Error('El archivo contiene varios bloques; usa «+ Importar lote de bloques».');
+    }
+    const resultado = await db.importarBloqueRegistroNuevo(fuenteId, bloques[0]);
+    return { cancelado: false, archivo: origen, ...resultado };
+  });
+
+  gestionar('bloque:importar-lote', async (fuenteId, proyectoId, origenes = null) => {
+    if (!idValido(fuenteId)) throw new Error('Identificador no válido.');
+    if (!idValido(proyectoId)) throw new Error('Identificador de proyecto no válido.');
+    await db.verificarFuenteProyecto(fuenteId, proyectoId);
+    let archivos;
+    if (origenes != null) {
+      if (!Array.isArray(origenes) || !origenes.length) {
+        throw new Error('No se ha indicado ningún archivo de bloques.');
+      }
+      archivos = origenes.map((ruta) => String(ruta));
+    } else {
+      const opciones = {
+        title: 'Importar lote de bloques de registro',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Bloques H-IMAGO', extensions: ['json'] }],
+      };
+      const res = ventana
+        ? await dialog.showOpenDialog(ventana, opciones)
+        : await dialog.showOpenDialog(opciones);
+      if (res.canceled || !res.filePaths.length) return { cancelado: true };
+      archivos = res.filePaths;
+    }
+    for (const archivo of archivos) {
+      if (!rutaPermitida(archivo, basesPermitidas())) {
+        throw new Error('La ruta de importación no está permitida.');
+      }
+    }
+    const objetos = [];
+    const detalle = [];
+    for (const archivo of archivos) {
+      const lista = bloquesDeTextoJson(await leerJsonDeArchivo(archivo), archivo);
+      objetos.push(...lista);
+      detalle.push({ archivo, bloques: lista.length });
+    }
+    const resultado = await db.importarBloquesRegistroNuevo(fuenteId, objetos);
+    const resumen = { ...resultado };
+    delete resumen.bloques;
+    return { cancelado: false, archivos: detalle, ...resumen };
   });
 
   gestionar('busqueda:global', async (proyectoId, opciones) => {
@@ -1282,10 +1693,14 @@ function crearVentana() {
   ventana.once('ready-to-show', () => ventana.show());
 
   /* Diagnóstico: los errores del renderer quedan en la consola del proceso
-     principal (útiles cuando no hay DevTools abiertas). */
-  ventana.webContents.on('console-message', (_evento, details) => {
-    if (!details || (details.level !== 'error' && details.level !== 'warning')) return;
-    console.error(`[renderer] ${details.message} (${details.sourceId}:${details.lineNumber})`);
+     principal (útiles cuando no hay DevTools abiertas).
+     Electron 45 entrega un único objeto de evento. */
+  ventana.webContents.on('console-message', (evento) => {
+    const info = evento;
+    if (!info || info.message === undefined) return;
+    const nivel = String(info.level || '').toLowerCase();
+    if (nivel !== 'error' && nivel !== 'warning' && nivel !== '2' && nivel !== '3') return;
+    console.error(`[renderer] ${info.message} (${info.sourceId || ''}:${info.lineNumber ?? ''})`);
   });
   ventana.webContents.on('render-process-gone', (_evento, detalles) => {
     console.error('[renderer] proceso terminado:', JSON.stringify(detalles));

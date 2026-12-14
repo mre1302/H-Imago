@@ -152,3 +152,62 @@ test('UI de bloques: rechaza datos que no son un objeto', async () => {
     /datos válidos/i
   );
 });
+
+test('UI de bloques: el documento de lectura muestra campos y personas sin formulario', async () => {
+  const window = cargarRenderer();
+  const esquema = window.FORMULARIOS_BLOQUES['Actas, acuerdos y resoluciones'];
+  const datos = {
+    valores: {
+      f1: 'Acta de prueba',
+      f8: 'AMS-1',
+      f2: '1',
+      f3: '1',
+      f6: 'Materia del acuerdo',
+    },
+    personas: {
+      p1: [{
+        titulo: 'Don',
+        nombres: 'Juan',
+        apellidos: 'Pérez',
+        empleo: 'Alcalde',
+        institucion_id: '1',
+        persona_id: '1',
+        empleos: [],
+      }],
+    },
+  };
+  const doc = await window.BloquesRegistro.crearDocumento(esquema, datos, {
+    proyectoId: 1,
+    tipo: esquema.titulo,
+    fuente: 'Fuente',
+  });
+  assert.ok(doc.classList.contains('documento-bloque'));
+  assert.equal(doc.querySelectorAll('input, select, textarea').length, 0);
+  assert.match(doc.textContent, /Acta de prueba/);
+  assert.match(doc.textContent, /SIGNATURA · AMS-1/);
+  assert.match(doc.textContent, /Sevilla/);
+  assert.match(doc.textContent, /Cabildo/);
+  assert.match(doc.textContent, /Materia del acuerdo/);
+  assert.match(doc.textContent, /AUTORIDAD EMISORA/);
+  assert.match(doc.textContent, /Juan/);
+  assert.match(doc.textContent, /Pérez/);
+  assert.match(doc.textContent, /PE00001 · Ana Pérez/);
+  const etiquetas = [...doc.querySelectorAll('.documento-etiqueta')]
+    .map((etiqueta) => etiqueta.textContent);
+  assert.ok(!etiquetas.includes('TÍTULO'));
+  assert.ok(!etiquetas.includes('SIGNATURA'));
+});
+
+test('UI de bloques: el documento incluye grupos repetibles', async () => {
+  const window = cargarRenderer();
+  const esquema = window.FORMULARIOS_BLOQUES['Procesos judiciales'];
+  const doc = await window.BloquesRegistro.crearDocumento(esquema, {
+    grupos: {
+      g1: [{ valores: { f9: 'DEMANDA', f10: '1700' } }],
+    },
+  }, { proyectoId: 1 });
+  assert.match(doc.textContent, /ESCRITOS DE LAS PARTES/);
+  assert.match(doc.textContent, /DEMANDA/);
+  assert.match(doc.textContent, /1700/);
+  assert.equal(doc.querySelectorAll('input, select, textarea').length, 0);
+});

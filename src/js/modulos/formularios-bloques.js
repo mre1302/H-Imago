@@ -1,7 +1,7 @@
 'use strict';
 
 /* H-IMAGO · Esquema declarativo de los BLOQUES DE REGISTRO
-   Generado desde la fuente local de formularios (no distribuida; no editar a mano).
+   Generado desde el ODS local de formularios (no distribuido; no editar a mano).
    Cada formulario declara secciones, campos, bloques de personas,
    patrimonios y grupos repetibles. */
 
@@ -4326,4 +4326,5 @@ const FORMULARIOS_BLOQUES = {
   }
 };
 
-window.FORMULARIOS_BLOQUES = FORMULARIOS_BLOQUES;
+if (typeof window !== 'undefined') window.FORMULARIOS_BLOQUES = FORMULARIOS_BLOQUES;
+if (typeof module !== 'undefined' && module.exports) module.exports = FORMULARIOS_BLOQUES;

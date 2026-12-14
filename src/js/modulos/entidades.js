@@ -891,14 +891,14 @@ function fabricarModuloEntidad(def) {
     doc.appendChild(tabla);
 
     doc.appendChild(el('h2', '', 'Relaciones'));
-    const relaciones = relacionesPropias();
+    const relaciones = relacionesPropias().slice().sort(compararRelaciones);
     if (!relaciones.length) {
       doc.appendChild(el('p', 'impresion-vacio', 'Sin relaciones registradas.'));
     } else {
       const tablaRel = el('table', 'impresion-tabla impresion-relaciones');
       const thead = el('thead');
       const cab = el('tr');
-      for (const titulo of ['Relación', 'Tipo', 'Procedencia', 'Fechas', 'Lugares', 'Fuentes', 'Notas']) {
+      for (const titulo of ['Relación', 'Procedencia', 'Fechas', 'Lugares', 'Fuentes', 'Notas']) {
         cab.appendChild(el('th', '', titulo));
       }
       thead.appendChild(cab);
@@ -914,11 +914,15 @@ function fabricarModuloEntidad(def) {
           .map((f) => (typeof f === 'object' ? f.titulo : f))
           .filter(Boolean).join(', ');
         const tr = el('tr');
-        const flecha = typeof window.flechaRelacion === 'function'
-          ? window.flechaRelacion(r.tipo)
-          : '→';
-        tr.appendChild(el('td', '', `${r.origen_nombre} ${flecha} ${r.destino_nombre}`));
-        tr.appendChild(el('td', '', r.tipo || '—'));
+        const descriptor = descriptorRelacion(r);
+        const tdRelacion = el('td');
+        const etiqueta = el('span', 'rel-etiqueta', descriptor.etiqueta);
+        etiqueta.title = r.tipo;
+        tdRelacion.appendChild(etiqueta);
+        tdRelacion.appendChild(document.createTextNode(
+          ` ${descriptor.nombreActual} ${descriptor.flecha} ${descriptor.nombreOtro}`
+        ));
+        tr.appendChild(tdRelacion);
         tr.appendChild(el('td', '', r.procedencia || 'MANUAL'));
         tr.appendChild(el('td', '', fechas || '—'));
         tr.appendChild(el('td', '', lugares || '—'));
@@ -1216,15 +1220,20 @@ function fabricarModuloEntidad(def) {
     const barra = el('div', 'cuadernos-barra');
     const btnCuaderno = el('button', 'btn btn-mini', '+ Añadir cuaderno');
     const btnBloque = el('button', 'btn btn-mini', '+ Añadir bloque de registro');
+    const btnImportarBloque = el('button', 'btn btn-mini', '+ Importar bloque');
+    const btnImportarLote = el('button', 'btn btn-mini', '+ Importar lote de bloques');
+    btnImportarBloque.title = 'Importar un bloque de registro exportado por H-IMAGO';
+    btnImportarLote.title = 'Importar varios bloques de registro exportados por H-IMAGO';
     const btnOrdenBloques = el('button', 'btn btn-mini', 'Más recientes primero');
     btnOrdenBloques.title = 'Cambiar el orden de los bloques de registro';
     btnOrdenBloques.hidden = true;
-    barra.append(btnCuaderno, btnBloque, btnOrdenBloques);
+    barra.append(btnCuaderno, btnBloque, btnImportarBloque, btnImportarLote, btnOrdenBloques);
     const lista = el('div', 'cuadernos-lista');
     let ordenBloques = 'asc';
     let sugerenciasBloques = {};
     let creandoBloque = false;
     let creandoCuaderno = false;
+    let importandoBloques = false;
     let cargasIniciales = 0;
     let liberarCargaInicial = null;
 
@@ -1405,16 +1414,23 @@ function fabricarModuloEntidad(def) {
       cabecera.appendChild(titulo);
 
       const acciones = el('div', 'bloque-registrado-acciones');
+      const btnVer = el('button', 'btn btn-mini', 'VER');
       const btnEditar = el('button', 'btn btn-mini', 'EDITAR');
+      const btnImprimir = el('button', 'btn btn-mini', 'IMPRIMIR');
       const btnImportar = el('button', 'btn btn-mini', 'IMPORTAR');
       const btnDescargar = el('button', 'btn btn-mini', 'DESCARGAR');
       const btnGuardar = el('button', 'btn btn-mini btn-primario', 'GUARDAR');
       const btnCancelar = el('button', 'btn btn-mini', 'CANCELAR');
       const btnCerrar = el('button', 'btn btn-mini', 'CERRAR');
       const btnEliminar = el('button', 'btn btn-mini btn-peligroso', 'ELIMINAR');
+      btnVer.title = 'Ver el bloque como documento';
+      btnImprimir.title = 'Imprimir el bloque como documento';
       btnImportar.title = 'Importar un bloque del mismo tipo desde un archivo JSON';
       btnDescargar.title = 'Descargar este bloque como archivo JSON';
-      acciones.append(btnEditar, btnImportar, btnDescargar, btnGuardar, btnCancelar, btnCerrar, btnEliminar);
+      acciones.append(
+        btnVer, btnEditar, btnImprimir, btnImportar, btnDescargar,
+        btnGuardar, btnCancelar, btnCerrar, btnEliminar
+      );
       cabecera.appendChild(acciones);
       tarjeta.appendChild(cabecera);
 
@@ -1422,6 +1438,7 @@ function fabricarModuloEntidad(def) {
       tarjeta.appendChild(cuerpo);
 
       let editor = null;
+      let modoVista = 'resumen';
       let guardado = registro.datos || {};
       let datosCargados = !registro._resumen;
       let editorSucio = false;
@@ -1461,32 +1478,60 @@ function fabricarModuloEntidad(def) {
         editor = null;
         editorSucio = false;
         cuerpo.innerHTML = '';
-        if (!datosCargados) {
-          cuerpo.appendChild(el('div', 'pista',
-            'Bloque guardado. Pulsa «EDITAR» para cargar y editar su contenido.'));
-          return;
-        }
-        const completos = (typeof BloquesRegistro !== 'undefined'
-          && typeof BloquesRegistro.datosRegistro === 'function')
-          ? BloquesRegistro.datosRegistro(esquema, guardado)
-          : { titulo: '', signatura: '' };
+        const completos = datosCargados
+          ? ((typeof BloquesRegistro !== 'undefined'
+              && typeof BloquesRegistro.datosRegistro === 'function')
+            ? BloquesRegistro.datosRegistro(esquema, guardado)
+            : { titulo: '', signatura: '' })
+          : {
+            titulo: registro.titulo || '',
+            signatura: registro.signatura || '',
+          };
         if (completos.titulo) {
-          cuerpo.appendChild(el('div', 'bloque-resumen-titulo', completos.titulo));
+          const tituloResumen = el(
+            'div',
+            'bloque-resumen-titulo bloque-resumen-titulo-clickable',
+            completos.titulo
+          );
+          tituloResumen.title = 'Ver el bloque como documento';
+          tituloResumen.tabIndex = 0;
+          tituloResumen.setAttribute('role', 'button');
+          tituloResumen.addEventListener('click', () => {
+            if (modoVista === 'resumen') verDocumento();
+          });
+          tituloResumen.addEventListener('keydown', (ev) => {
+            if (modoVista !== 'resumen') return;
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              verDocumento();
+            }
+          });
+          cuerpo.appendChild(tituloResumen);
         }
         cuerpo.appendChild(el('div', 'bloque-resumen-signatura',
           `SIGNATURA · ${completos.signatura || '—'}`));
-        cuerpo.appendChild(el('div', 'pista', 'Bloque guardado. Pulsa «EDITAR» para abrirlo.'));
+        cuerpo.appendChild(el('div', 'pista', datosCargados
+          ? 'Bloque guardado. Pulsa «VER» para leerlo como documento o «EDITAR» para modificarlo.'
+          : 'Bloque guardado. Pulsa «VER» para cargarlo como documento o «EDITAR» para modificarlo.'));
+        modoVista = 'resumen';
+        actualizarBotones('resumen');
         notificarCambios();
       };
 
-      const actualizarBotones = (editando) => {
-        btnEditar.hidden = editando;
-        btnImportar.hidden = editando;
-        btnDescargar.hidden = editando;
+      const actualizarBotones = (modo = modoVista) => {
+        modoVista = modo;
+        const editando = modo === 'editor';
+        const documento = modo === 'documento';
+        const resumen = modo === 'resumen';
+        btnVer.hidden = !resumen;
+        btnEditar.hidden = !(resumen || documento);
+        btnImprimir.hidden = !(resumen || documento);
+        btnImportar.hidden = !resumen;
+        btnDescargar.hidden = !resumen;
         btnGuardar.hidden = !editando;
         btnCancelar.hidden = !editando;
-        btnCerrar.hidden = !editando;
-        btnEliminar.hidden = editando;
+        btnCerrar.hidden = !(documento || editando);
+        btnEliminar.hidden = !resumen;
       };
 
       async function guardarEditor() {
@@ -1510,6 +1555,71 @@ function fabricarModuloEntidad(def) {
         }
       }
 
+      const opcionesDocumento = () => ({
+        proyectoId: proyecto.id,
+        tipo: registro.tipo,
+        categoria: registro.categoria,
+        periodo: etiquetaPeriodo,
+        region: etiquetaRegion,
+        fuente: fuente?.titulo || '',
+        proyecto: proyecto?.nombre || '',
+      });
+
+      async function verDocumento() {
+        cuerpo.innerHTML = '';
+        cuerpo.appendChild(el('div', 'pista', 'Cargando documento…'));
+        if (!await asegurarDatos()) {
+          if (tarjeta.isConnected) {
+            cuerpo.innerHTML = '';
+            cuerpo.appendChild(el('div', 'vacio error', 'No se pudo cargar el contenido del bloque.'));
+            actualizarBotones('resumen');
+          }
+          return;
+        }
+        try {
+          const documento = await BloquesRegistro.crearDocumento(
+            esquema, guardado, opcionesDocumento()
+          );
+          if (!tarjeta.isConnected) return;
+          cuerpo.innerHTML = '';
+          cuerpo.appendChild(documento);
+          editor = null;
+          editorSucio = false;
+          actualizarBotones('documento');
+        } catch (err) {
+          cuerpo.innerHTML = '';
+          cuerpo.appendChild(el('div', 'vacio error', err.message));
+          actualizarBotones('resumen');
+        }
+      }
+
+      async function imprimirDocumento() {
+        if (!await asegurarDatos()) return;
+        try {
+          const documento = await BloquesRegistro.crearDocumento(
+            esquema, guardado, {
+              ...opcionesDocumento(),
+              pie: `Impreso el ${new Date().toLocaleString('es-ES')}`,
+            }
+          );
+          documento.classList.add('impresion-ficha', 'impresion-bloque');
+          const zona = document.querySelector('#zona-impresion');
+          if (!zona) return;
+          zona.innerHTML = '';
+          zona.appendChild(documento);
+          let limpiarTimer = null;
+          const limpiar = () => {
+            if (limpiarTimer) { clearTimeout(limpiarTimer); limpiarTimer = null; }
+            zona.innerHTML = '';
+          };
+          window.addEventListener('afterprint', limpiar, { once: true });
+          limpiarTimer = setTimeout(limpiar, 30000);
+          window.print();
+        } catch (err) {
+          aviso(err.message, 'error');
+        }
+      }
+
       async function cerrarEditorConAviso() {
         if (editorSucio) {
           const ok = await confirmar(
@@ -1519,7 +1629,6 @@ function fabricarModuloEntidad(def) {
           if (!ok) return;
         }
         resumen();
-        actualizarBotones(false);
       }
 
       async function abrir() {
@@ -1555,17 +1664,19 @@ function fabricarModuloEntidad(def) {
           });
           editor.elemento.addEventListener('input', marcar);
           editor.elemento.addEventListener('change', marcar);
-          actualizarBotones(true);
+          actualizarBotones('editor');
         } catch (err) {
           cuerpo.innerHTML = '';
           cuerpo.appendChild(el('div', 'vacio error', err.message));
         }
       }
 
-      actualizarBotones(false);
+      actualizarBotones('resumen');
       if (abrirEditor) abrir();
       else resumen();
 
+      btnVer.addEventListener('click', () => { verDocumento(); });
+      btnImprimir.addEventListener('click', () => { imprimirDocumento(); });
       btnEditar.addEventListener('click', abrir);
       btnDescargar.addEventListener('click', async () => {
         try {
@@ -1586,7 +1697,6 @@ function fabricarModuloEntidad(def) {
           guardado = r.bloque?.datos || {};
           registro.datos = guardado;
           resumen();
-          actualizarBotones(false);
           const creadas = Object.values(r.creadas || {}).reduce((a, b) => a + b, 0);
           const reutilizadas = Object.values(r.reutilizadas || {}).reduce((a, b) => a + b, 0);
           const homonimos = Number(r.homonimosPreservados || 0);
@@ -1608,7 +1718,6 @@ function fabricarModuloEntidad(def) {
           if (!ok) return;
           aviso('Bloque de registro guardado', 'exito');
           resumen();
-          actualizarBotones(false);
         } catch (err) {
           aviso(err.message, 'error');
         } finally {
@@ -1692,11 +1801,15 @@ function fabricarModuloEntidad(def) {
     cargasIniciales = 2;
     btnCuaderno.disabled = true;
     btnBloque.disabled = true;
+    btnImportarBloque.disabled = true;
+    btnImportarLote.disabled = true;
     liberarCargaInicial = () => {
       if (cargasIniciales > 0) cargasIniciales--;
       if (cargasIniciales !== 0) return;
       if (btnCuaderno.isConnected) btnCuaderno.disabled = false;
       if (btnBloque.isConnected) btnBloque.disabled = false;
+      if (btnImportarBloque.isConnected) btnImportarBloque.disabled = false;
+      if (btnImportarLote.isConnected) btnImportarLote.disabled = false;
     };
 
     llamar(api.cuadernoListar(fuenteId, proyecto.id)).then((cuadernos) => {
@@ -1758,7 +1871,8 @@ function fabricarModuloEntidad(def) {
       return tarjeta;
     }
 
-    llamar(api.bloqueListar(fuenteId, proyecto.id)).then(async (bloques) => {
+    function cargarBloquesRegistro({ destacarObjetivo = false } = {}) {
+      return llamar(api.bloqueListar(fuenteId, proyecto.id)).then(async (bloques) => {
       if (!listaBloquesReg.isConnected) return;
       sugerenciasBloques = recolectarSugerenciasBloques(bloques);
       if (typeof api.bloqueSugerencias === 'function') {
@@ -1777,7 +1891,8 @@ function fabricarModuloEntidad(def) {
         }
       }
       for (const registro of bloques) {
-        const esObjetivo = bloqueObjetivo != null && Number(registro.id) === bloqueObjetivo;
+        const esObjetivo = destacarObjetivo && bloqueObjetivo != null
+          && Number(registro.id) === bloqueObjetivo;
         const esquema = FORMULARIOS_BLOQUES[registro.tipo];
         if (!esquema) {
           const tarjeta = crearTarjetaBloqueIncompatible(
@@ -1807,6 +1922,48 @@ function fabricarModuloEntidad(def) {
       listaBloquesReg.innerHTML = '';
       listaBloquesReg.appendChild(el('div', 'vacio error', `No se pudieron cargar los bloques: ${err.message}`));
     }).finally(() => { if (liberarCargaInicial) liberarCargaInicial(); });
+    }
+    cargarBloquesRegistro({ destacarObjetivo: true });
+
+    async function importarBloquesRegistro(metodo, mensaje) {
+      if (importandoBloques || creandoBloque) return;
+      importandoBloques = true;
+      btnImportarBloque.disabled = true;
+      btnImportarLote.disabled = true;
+      try {
+        const r = await llamar(metodo);
+        if (r.cancelado) return;
+        invalidarCacheBloques();
+        await cargarBloquesRegistro();
+        notificarContadores();
+        const creadas = Object.values(r.creadas || {})
+          .reduce((total, valor) => total + Number(valor || 0), 0);
+        const reutilizadas = Object.values(r.reutilizadas || {})
+          .reduce((total, valor) => total + Number(valor || 0), 0);
+        const cantidad = r.importados != null ? ` · ${r.importados} bloques` : '';
+        const detalle = !creadas && !reutilizadas
+          ? ''
+          : ` · ${creadas} entidades nuevas, ${reutilizadas} reutilizadas`;
+        aviso(`${mensaje}${cantidad}${detalle}`, 'exito');
+      } catch (err) {
+        aviso(err.message, 'error');
+      } finally {
+        importandoBloques = false;
+        if (cargasIniciales === 0) {
+          if (btnImportarBloque.isConnected) btnImportarBloque.disabled = false;
+          if (btnImportarLote.isConnected) btnImportarLote.disabled = false;
+        }
+      }
+    }
+
+    btnImportarBloque.addEventListener('click', () => importarBloquesRegistro(
+      api.bloqueImportarNuevo(fuenteId, proyecto.id),
+      'Bloque importado'
+    ));
+    btnImportarLote.addEventListener('click', () => importarBloquesRegistro(
+      api.bloqueImportarLote(fuenteId, proyecto.id),
+      'Lote de bloques importado'
+    ));
   }
 
   function crearTarjetaCuaderno(datos, indice, { nuevo = false, abrirEditor = false } = {}) {
@@ -1816,12 +1973,27 @@ function fabricarModuloEntidad(def) {
       fojas: Array.isArray(datos.fojas) ? datos.fojas.slice() : [],
       contenidoGuardado: esResumen ? '' : (datos.contenido || ''),
       fojasGuardadas: Array.isArray(datos.fojas) ? datos.fojas.slice() : [],
+      titulo: datos.titulo || '',
+      signatura: datos.signatura || '',
+      tituloGuardado: datos.titulo || '',
+      signaturaGuardado: datos.signatura || '',
       contenidoCargado: !esResumen || Boolean(nuevo),
       editando: Boolean(nuevo),
       abrirAlCargar: Boolean(abrirEditor && !nuevo),
-      numerando: false,
+      numerando: Boolean(datos.numerada),
+      numerandoGuardado: Boolean(datos.numerada),
+      entidadesActivas: Boolean(datos.entidades),
+      entidadesGuardadas: Boolean(datos.entidades),
+      leyendo: false,
+      mapaEntidades: null,
       sucio: false,
     };
+    if (!esResumen) {
+      estado.fojas = estado.numerando
+        ? cortesFolioEfectivos(estado.contenidoGuardado, estado.fojas)
+        : [];
+      estado.fojasGuardadas = estado.fojas.slice();
+    }
     let quitarTarea = null;
     let cargaContenidoPromesa = null;
 
@@ -1838,9 +2010,28 @@ function fabricarModuloEntidad(def) {
           if (!tarjeta.isConnected) return false;
           estado.contenidoGuardado = fila.contenido || '';
           estado.fojas = Array.isArray(fila.fojas) ? fila.fojas.slice() : [];
+          estado.titulo = fila.titulo || '';
+          estado.signatura = fila.signatura || '';
+          estado.tituloGuardado = estado.titulo;
+          estado.signaturaGuardado = estado.signatura;
+          estado.numerando = Boolean(fila.numerada);
+          estado.numerandoGuardado = estado.numerando;
+          estado.fojas = estado.numerando
+            ? cortesFolioEfectivos(estado.contenidoGuardado, estado.fojas)
+            : [];
           estado.fojasGuardadas = estado.fojas.slice();
+          estado.entidadesActivas = Boolean(fila.entidades);
+          estado.entidadesGuardadas = estado.entidadesActivas;
           estado.contenidoCargado = true;
           texto.value = estado.contenidoGuardado;
+          campoTitulo.entrada.value = estado.titulo;
+          campoSignatura.entrada.value = estado.signatura;
+          actualizarTextoIdentidad();
+          btnEntidades.classList.toggle('modo-activo', estado.entidadesActivas);
+          btnEntidades.setAttribute('aria-pressed', String(estado.entidadesActivas));
+          btnNumerar.classList.toggle('modo-activo', estado.numerando);
+          numeros.hidden = !estado.numerando;
+          if (estado.numerando) pintarNumeros();
           return true;
         } catch (err) {
           aviso(`No se pudo cargar el cuaderno: ${err.message}`, 'error');
@@ -1852,27 +2043,170 @@ function fabricarModuloEntidad(def) {
 
     async function guardarCuaderno() {
       if (!await asegurarContenido()) return false;
+      estado.fojas = estado.numerando
+        ? cortesFolioExactos(estado.fojas, texto.value.split('\n').length)
+        : [];
+      const titulo = campoTitulo.entrada.value.trim();
+      const signatura = campoSignatura.entrada.value.trim();
       await llamar(api.cuadernoActualizar(estado.id, {
         contenido: texto.value,
         fojas: estado.fojas,
+        titulo,
+        signatura,
+        numerada: estado.numerando,
+        entidades: estado.entidadesActivas,
       }, proyecto.id));
       estado.contenidoGuardado = texto.value;
       estado.fojasGuardadas = estado.fojas.slice();
+      estado.numerandoGuardado = estado.numerando;
+      estado.entidadesGuardadas = estado.entidadesActivas;
+      estado.titulo = titulo;
+      estado.signatura = signatura;
+      estado.tituloGuardado = titulo;
+      estado.signaturaGuardado = signatura;
+      campoTitulo.entrada.value = titulo;
+      campoSignatura.entrada.value = signatura;
+      actualizarTextoIdentidad();
       estado.sucio = false;
       notificarCambios();
-      return true;
+
+      let entidades = null;
+      let errorEntidades = null;
+      if (estado.entidadesActivas) {
+        try {
+          if (typeof api.cuadernoCrearEntidades !== 'function') {
+            throw new Error('Esta versión no puede crear entidades desde cuadernos.');
+          }
+          entidades = await llamar(api.cuadernoCrearEntidades(
+            estado.id, proyecto.id, texto.value
+          ));
+          estado.mapaEntidades = null;
+          invalidarCacheEntidades();
+          if (entidades && entidades.total) notificarContadores();
+        } catch (err) {
+          errorEntidades = err.message;
+        }
+      }
+
+      let mensaje = 'Cuaderno guardado';
+      let tipo = 'exito';
+      const resumen = resumenEntidades(entidades);
+      if (errorEntidades) {
+        mensaje = `Cuaderno guardado, pero no se pudieron crear las entidades: ${errorEntidades}`;
+        tipo = 'error';
+      } else if (resumen.texto) {
+        mensaje = `Cuaderno guardado · ${resumen.texto}`;
+        tipo = resumen.tipo;
+      }
+      return { ok: true, entidades, errorEntidades, mensaje, tipo, resumen };
+    }
+
+    function contarEntidades(conteo) {
+      return Object.values(conteo || {}).reduce((total, valor) => total + (Number(valor) || 0), 0);
+    }
+
+    function resumenEntidades(resultado) {
+      const datos = resultado || {};
+      const creadas = contarEntidades(datos.creadas);
+      const existentes = contarEntidades(datos.existentes);
+      const ambiguos = Array.isArray(datos.ambiguos) ? datos.ambiguos.length : 0;
+      const invalidos = Number(datos.invalidos) || 0;
+      const partes = [];
+      if (creadas) {
+        partes.push(`${creadas} ${creadas === 1 ? 'entidad creada' : 'entidades creadas'}`);
+      }
+      if (existentes) {
+        partes.push(`${existentes} ya ${existentes === 1 ? 'existente' : 'existentes'}`);
+      }
+      if (ambiguos) {
+        const primero = datos.ambiguos[0] || {};
+        const nombre = [primero.apellidos, primero.nombre].filter(Boolean).join(', ')
+          || primero.bruto || '';
+        const candidatos = (primero.candidatos || [])
+          .map((candidato) => candidato.identificador || `#${candidato.id}`)
+          .join(' / ');
+        const detalle = nombre
+          ? ` (${nombre}${candidatos ? `: ${candidatos}` : ''})`
+          : '';
+        partes.push(`${ambiguos} token${ambiguos === 1 ? '' : 's'} ambiguo${ambiguos === 1 ? '' : 's'} (no creado${ambiguos === 1 ? '' : 's'})${detalle}`);
+      }
+      if (invalidos) {
+        partes.push(`${invalidos} token${invalidos === 1 ? '' : 's'} no válido${invalidos === 1 ? '' : 's'}`);
+      }
+      if (!partes.length) return { texto: '', tipo: 'info' };
+      return {
+        texto: partes.join(' · '),
+        tipo: (ambiguos || invalidos) ? 'error' : (creadas ? 'exito' : 'info'),
+      };
     }
 
     const tarjeta = el('div', 'cuaderno');
     const cabecera = el('div', 'cuaderno-cabecera');
-    cabecera.appendChild(el('span', 'cuaderno-titulo', `Cuaderno ${indice}`));
+    const identidad = el('div', 'cuaderno-identidad');
+    identidad.tabIndex = 0;
+    identidad.setAttribute('role', 'button');
+    identidad.setAttribute('aria-expanded', 'false');
+    identidad.title = 'Mostrar u ocultar la lectura del cuaderno';
+    identidad.appendChild(el('span', 'cuaderno-titulo', `Cuaderno ${indice}`));
 
-    const herramientas = el('div', 'cuaderno-herramientas');
-    const btnNumerar = el('button', 'btn btn-mini', 'NUMERAR LÍNEAS');
-    const btnFoja = el('button', 'btn btn-mini', 'INSERTAR FOJA');
-    herramientas.append(btnNumerar, btnFoja);
-    cabecera.appendChild(herramientas);
+    const identidadTexto = el('div', 'cuaderno-identidad-texto');
+    const tituloTexto = el('div', 'cuaderno-resumen-titulo');
+    const signaturaTexto = el('div', 'cuaderno-resumen-signatura');
+    identidadTexto.append(tituloTexto, signaturaTexto);
+    identidad.appendChild(identidadTexto);
+
+    const identidadEdicion = el('div', 'campos-grid cuaderno-campos-identidad');
+
+    function crearCampoIdentidad(etiqueta, valor, maximo, clase) {
+      const envoltorio = el('div', `campo ${clase}`);
+      envoltorio.appendChild(el('label', '', etiqueta));
+      const entrada = el('input', 'entrada cuaderno-campo-entrada');
+      entrada.type = 'text';
+      entrada.value = valor || '';
+      entrada.maxLength = maximo;
+      entrada.readOnly = true;
+      entrada.setAttribute('aria-label', etiqueta);
+      envoltorio.appendChild(entrada);
+      return { envoltorio, entrada };
+    }
+
+    const campoTitulo = crearCampoIdentidad('TÍTULO', estado.titulo, 400, 'campo-10');
+    const campoSignatura = crearCampoIdentidad('SIGNATURA', estado.signatura, 255, 'campo-2');
+    identidadEdicion.append(campoTitulo.envoltorio, campoSignatura.envoltorio);
+    cabecera.appendChild(identidad);
+
+    const activarLectura = () => {
+      if (!estado.editando) alternarLectura();
+    };
+    identidad.addEventListener('click', activarLectura);
+    identidad.addEventListener('keydown', (evento) => {
+      if (evento.key !== 'Enter' && evento.key !== ' ') return;
+      evento.preventDefault();
+      activarLectura();
+    });
+
+    const acciones = el('div', 'cuaderno-acciones');
+    const btnEditar = el('button', 'btn btn-mini', 'EDITAR');
+    const btnImportar = el('button', 'btn btn-mini', 'IMPORTAR');
+    const btnDescargar = el('button', 'btn btn-mini', 'DESCARGAR');
+    const btnGuardar = el('button', 'btn btn-mini btn-primario', 'GUARDAR');
+    const btnCancelar = el('button', 'btn btn-mini', 'CANCELAR');
+    const btnCerrar = el('button', 'btn btn-mini', 'CERRAR');
+    const btnEliminar = el('button', 'btn btn-mini btn-peligroso', 'ELIMINAR');
+    btnImportar.title = 'Importar un cuaderno de H-IMAGO desde un archivo Markdown';
+    btnDescargar.title = 'Descargar este cuaderno como archivo Markdown de H-IMAGO';
+    acciones.append(btnEditar, btnImportar, btnDescargar, btnGuardar, btnCancelar, btnCerrar, btnEliminar);
+    cabecera.appendChild(acciones);
     tarjeta.appendChild(cabecera);
+    tarjeta.appendChild(identidadEdicion);
+
+    function actualizarTextoIdentidad() {
+      const titulo = estado.titulo || '';
+      const signatura = estado.signatura || '';
+      tituloTexto.textContent = titulo;
+      tituloTexto.hidden = !titulo;
+      signaturaTexto.textContent = `SIGNATURA · ${signatura || '—'}`;
+    }
 
     const editor = el('div', 'cuaderno-editor');
     const numeros = el('div', 'cuaderno-numeros');
@@ -1887,23 +2221,107 @@ function fabricarModuloEntidad(def) {
     editor.append(numeros, texto);
     tarjeta.appendChild(editor);
 
-    const acciones = el('div', 'cuaderno-acciones');
-    const btnCerrar = el('button', 'btn btn-mini', 'CERRAR');
-    const btnGuardar = el('button', 'btn btn-mini btn-primario', 'GUARDAR');
-    const btnEditar = el('button', 'btn btn-mini', 'EDITAR');
-    const btnEliminar = el('button', 'btn btn-mini btn-peligroso', 'ELIMINAR');
-    acciones.append(btnCerrar, btnGuardar, btnEditar, btnEliminar);
-    tarjeta.appendChild(acciones);
+    const vistaLectura = el('div', 'cuaderno-lectura');
+    vistaLectura.hidden = true;
+    const barraLectura = el('div', 'cuaderno-lectura-barra');
+    barraLectura.appendChild(el('span', 'cuaderno-lectura-titulo', 'LECTURA'));
+    const btnImprimirCuaderno = el('button', 'btn btn-mini btn-imprimir');
+    btnImprimirCuaderno.type = 'button';
+    btnImprimirCuaderno.title = 'Imprimir el texto visualizado del cuaderno';
+    btnImprimirCuaderno.innerHTML =
+      '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>'
+      + '<span>IMPRIMIR</span>';
+    barraLectura.appendChild(btnImprimirCuaderno);
+    const cuerpoLectura = el('div', 'cuaderno-lectura-texto');
+    vistaLectura.append(barraLectura, cuerpoLectura);
+    tarjeta.appendChild(vistaLectura);
+
+    const herramientas = el('div', 'cuaderno-herramientas');
+    const btnEntidades = el('button', 'btn btn-mini', 'ENTIDADES');
+    btnEntidades.type = 'button';
+    btnEntidades.title = 'Activar la creación de entidades mediante tokens en el texto';
+    btnEntidades.setAttribute('aria-pressed', 'false');
+    const btnNumerar = el('button', 'btn btn-mini', 'NUMERAR LÍNEAS');
+    const btnFoja = el('button', 'btn btn-mini', 'INSERTAR FOLIO');
+    herramientas.append(btnEntidades, btnNumerar, btnFoja);
+    tarjeta.appendChild(herramientas);
+
+    function insertarToken(plantilla) {
+      const inicio = texto.selectionStart ?? texto.value.length;
+      const fin = texto.selectionEnd ?? inicio;
+      const antes = texto.value.slice(0, inicio);
+      const despues = texto.value.slice(fin);
+      texto.value = antes + plantilla + despues;
+      const desde = inicio + plantilla.indexOf(':') + 1;
+      const hasta = inicio + plantilla.lastIndexOf(']]');
+      texto.focus();
+      texto.setSelectionRange(desde, Math.max(desde, hasta));
+      estado.sucio = true;
+      notificarCambios();
+      if (estado.numerando) pintarNumeros();
+    }
+
+    const leyendaEntidades = el('div', 'cuaderno-leyenda-entidades');
+    leyendaEntidades.hidden = true;
+    leyendaEntidades.appendChild(el('span', 'cuaderno-leyenda-titulo', 'Tokens de entidad:'));
+    for (const [etiqueta, ejemplo] of [
+      ['PERSONA', '[[PE:Apellidos, Nombres]]'],
+      ['INSTITUCIÓN', '[[IN:Nombre]]'],
+      ['LUGAR', '[[LU:Nombre]]'],
+      ['PATRIMONIO', '[[PA:Nombre]]'],
+    ]) {
+      const item = el('button', 'cuaderno-leyenda-token');
+      item.type = 'button';
+      item.title = `Insertar ${ejemplo}`;
+      item.appendChild(el('strong', '', etiqueta));
+      item.appendChild(el('code', '', ejemplo));
+      item.addEventListener('click', () => insertarToken(ejemplo));
+      leyendaEntidades.appendChild(item);
+    }
+    leyendaEntidades.appendChild(el('span', 'cuaderno-leyenda-nota',
+      'Al guardar el cuaderno se crean las entidades que aún no existan; los tokens permanecen en el texto. '
+      + 'Si un nombre coincide con varias fichas no se elige ninguna: se avisará para resolverlo manualmente.'));
+    tarjeta.appendChild(leyendaEntidades);
 
     quitarTarea = registrarTarea({
       hayCambios: () => estado.sucio,
       guardar: guardarCuaderno,
     });
 
+    function cortesFolioExactos(fojas, totalLineas) {
+      return [...new Set(
+        (Array.isArray(fojas) ? fojas : [])
+          .map(Number)
+          .filter((numero) => Number.isInteger(numero) && numero > 1 && numero <= totalLineas)
+      )].sort((a, b) => a - b);
+    }
+
+    /* Desplaza cada corte a la primera línea con contenido desde el corte.
+       Se usa solo al cargar, importar, insertar un folio o guardar: nunca
+       durante la escritura, para que ENTER no cree ni mueva folios. */
+    function cortesFolioEfectivos(contenido, fojas) {
+      const lineas = String(contenido == null ? '' : contenido).split('\n');
+      const solicitados = (Array.isArray(fojas) ? fojas : [])
+        .map(Number)
+        .filter((numero) => Number.isInteger(numero) && numero > 1 && numero <= lineas.length);
+      const efectivos = new Set();
+      for (const corte of solicitados) {
+        let indice = corte - 1;
+        while (indice < lineas.length && String(lineas[indice]).trim() === '') indice++;
+        if (indice >= lineas.length) indice = lineas.length - 1;
+        const numero = indice + 1;
+        if (numero > 1) efectivos.add(numero);
+      }
+      return [...efectivos].sort((a, b) => a - b);
+    }
+
+    /* Misma lógica de etiquetas que lib/cuadernos-md.js para que el editor
+       y el Markdown exportado muestren la numeración y los folios iguales. */
     function pintarNumeros() {
       if (!estado.numerando) return;
       const lineas = texto.value.split('\n');
-      const cortes = new Set(estado.fojas.filter((n) => n >= 1 && n <= lineas.length));
+      const cortes = new Set(cortesFolioExactos(estado.fojas, lineas.length));
       let foja = 1;
       let linea = 0;
       const etiquetas = [];
@@ -1930,40 +2348,315 @@ function fabricarModuloEntidad(def) {
       });
     }
 
+    const marcarIdentidad = () => {
+      estado.sucio = true;
+      notificarCambios();
+    };
+    campoTitulo.entrada.addEventListener('input', marcarIdentidad);
+    campoSignatura.entrada.addEventListener('input', marcarIdentidad);
+
     function actualizarBotones() {
       editor.hidden = !estado.editando;
       herramientas.hidden = !estado.editando;
+      identidadTexto.hidden = estado.editando;
+      identidadEdicion.hidden = !estado.editando;
       texto.readOnly = !estado.editando;
+      texto.wrap = estado.numerando ? 'off' : 'soft';
+      texto.classList.toggle('numerando', estado.numerando);
+      campoTitulo.entrada.readOnly = !estado.editando;
+      campoSignatura.entrada.readOnly = !estado.editando;
+      actualizarTextoIdentidad();
+      btnEditar.hidden = estado.editando;
+      btnImportar.hidden = estado.editando;
+      btnDescargar.hidden = estado.editando;
+      btnGuardar.hidden = !estado.editando;
+      btnCancelar.hidden = !estado.editando;
+      btnCerrar.hidden = !estado.editando;
+      btnEliminar.hidden = estado.editando;
       btnGuardar.disabled = !estado.editando;
-      btnEditar.disabled = estado.editando;
-      btnCerrar.disabled = !estado.editando;
       btnNumerar.disabled = !estado.editando;
+      btnEntidades.disabled = !estado.editando;
       btnFoja.disabled = !estado.editando;
+      btnNumerar.classList.toggle('modo-activo', estado.numerando);
+      btnEntidades.classList.toggle('modo-activo', estado.entidadesActivas);
+      btnEntidades.setAttribute('aria-pressed', String(estado.entidadesActivas));
+      numeros.hidden = !estado.numerando;
+      leyendaEntidades.hidden = !estado.editando || !estado.entidadesActivas;
+      vistaLectura.hidden = !estado.leyendo || estado.editando;
+      identidad.classList.toggle('cuaderno-identidad-clickable', !estado.editando);
+      identidad.setAttribute('aria-expanded', String(estado.leyendo && !estado.editando));
+      btnImprimirCuaderno.disabled = !estado.leyendo;
       tarjeta.classList.toggle('en-edicion', estado.editando);
+      if (estado.editando && estado.numerando) pintarNumeros();
     }
+
+    function claveEntidadToken(tipo, datos) {
+      const parser = window.TokensEntidades;
+      if (!parser) return '';
+      if (tipo === 'persona') {
+        return `${parser.normalizarClave(datos && datos.apellidos)}\u0000${parser.normalizarClave(datos && datos.nombre)}`;
+      }
+      return parser.normalizarClave(datos && datos.nombre);
+    }
+
+    async function cargarMapaEntidades() {
+      const mapas = {};
+      for (const tipo of ['persona', 'institucion', 'lugar', 'patrimonio']) {
+        const filas = await listarResumenEntidades(tipo, proyecto.id);
+        const mapa = new Map();
+        for (const fila of filas) {
+          const clave = claveEntidadToken(tipo, fila);
+          if (!clave) continue;
+          const lista = mapa.get(clave);
+          if (lista) lista.push(fila);
+          else mapa.set(clave, [fila]);
+        }
+        mapas[tipo] = mapa;
+      }
+      return mapas;
+    }
+
+    function crearTextoTokenizado(contenido, mapas, {
+      imprimir = false, tokenizar = true,
+    } = {}) {
+      const fragmento = document.createDocumentFragment();
+      const fuente = String(contenido == null ? '' : contenido);
+      const parser = window.TokensEntidades;
+      if (!tokenizar || !parser) {
+        fragmento.appendChild(document.createTextNode(fuente));
+        return fragmento;
+      }
+      const { tokens } = parser.extraerTokensEntidades(fuente, { deduplicar: false });
+      let cursor = 0;
+      for (const token of tokens) {
+        if (token.posicion > cursor) {
+          fragmento.appendChild(document.createTextNode(fuente.slice(cursor, token.posicion)));
+        }
+        const textoVisible = token.apellidos && token.nombre
+          ? `${token.apellidos}, ${token.nombre}`
+          : (token.apellidos || token.nombre);
+        const mapa = mapas && mapas[token.tipo];
+        const candidatos = mapa && mapa.get(claveEntidadToken(token.tipo, token));
+        const ambiguo = Array.isArray(candidatos) && candidatos.length > 1;
+        const entidad = candidatos && candidatos.length === 1 ? candidatos[0] : null;
+        const nodo = document.createElement(entidad && !imprimir ? 'a' : 'span');
+        nodo.className = `cuaderno-token cuaderno-token-${token.tipo}`
+          + (ambiguo
+            ? ' cuaderno-token-ambiguo'
+            : (entidad ? '' : ' cuaderno-token-sin-entidad'));
+        nodo.textContent = textoVisible;
+        if (ambiguo) {
+          const ids = candidatos
+            .map((candidato) => candidato.identificador || `#${candidato.id}`)
+            .join(', ');
+          nodo.title = `${NOMBRE_TIPO[token.tipo] || token.tipo} · ${textoVisible}`
+            + ` · ${candidatos.length} fichas coinciden: ${ids}`;
+        } else {
+          nodo.title = `${NOMBRE_TIPO[token.tipo] || token.tipo}`
+            + (entidad ? ` · ${textoVisible}` : ' · entidad no creada');
+        }
+        if (entidad && !imprimir) {
+          nodo.href = '#';
+          nodo.addEventListener('click', (evento) => {
+            evento.preventDefault();
+            if (typeof navegarARegistro === 'function') {
+              navegarARegistro(token.tipo, entidad.id);
+            }
+          });
+        }
+        fragmento.appendChild(nodo);
+        cursor = token.posicion + token.bruto.length;
+      }
+      if (cursor < fuente.length) {
+        fragmento.appendChild(document.createTextNode(fuente.slice(cursor)));
+      }
+      return fragmento;
+    }
+
+    function etiquetasLectura(contenido, fojas) {
+      const lineas = String(contenido == null ? '' : contenido).split('\n');
+      const cortes = new Set(cortesFolioExactos(fojas, lineas.length));
+      let folio = 1;
+      let linea = 0;
+      return lineas.map((_, indice) => {
+        const numero = indice + 1;
+        const corte = numero !== 1 && cortes.has(numero);
+        if (corte) { folio++; linea = 0; }
+        linea++;
+        return folio > 1 && corte ? `F${folio} · ${linea}` : String(linea);
+      });
+    }
+
+    function crearContenidoLectura(contenido, mapas, {
+      numerada = false, tokenizar = true, imprimir = false,
+    } = {}) {
+      const fuente = String(contenido == null ? '' : contenido);
+      if (!numerada) {
+        const plano = el('div', 'cuaderno-lectura-plano');
+        plano.appendChild(crearTextoTokenizado(fuente, mapas, { imprimir, tokenizar }));
+        return plano;
+      }
+      const lineas = fuente.split('\n');
+      const etiquetas = etiquetasLectura(fuente, estado.fojas);
+      const contenedor = el('div', 'cuaderno-lectura-lineas');
+      lineas.forEach((linea, indice) => {
+        const fila = el('div', 'cuaderno-lectura-linea');
+        fila.appendChild(el('span', 'cuaderno-lectura-numero', etiquetas[indice]));
+        const textoLinea = el('span', 'cuaderno-lectura-contenido');
+        textoLinea.appendChild(crearTextoTokenizado(linea, mapas, { imprimir, tokenizar }));
+        fila.appendChild(textoLinea);
+        contenedor.appendChild(fila);
+      });
+      return contenedor;
+    }
+
+    async function renderLectura() {
+      if (!estado.leyendo) return;
+      cuerpoLectura.textContent = 'Cargando lectura…';
+      let mapas = estado.entidadesActivas ? estado.mapaEntidades : {};
+      if (estado.entidadesActivas && !mapas) {
+        try {
+          mapas = await cargarMapaEntidades();
+          estado.mapaEntidades = mapas;
+        } catch {
+          mapas = {};
+        }
+      }
+      if (!estado.leyendo || !tarjeta.isConnected) return;
+      cuerpoLectura.innerHTML = '';
+      cuerpoLectura.appendChild(crearContenidoLectura(texto.value, mapas, {
+        numerada: estado.numerando,
+        tokenizar: estado.entidadesActivas,
+      }));
+    }
+
+    async function alternarLectura() {
+      if (estado.editando) return;
+      if (estado.leyendo) {
+        estado.leyendo = false;
+        actualizarBotones();
+        return;
+      }
+      if (!await asegurarContenido()) return;
+      estado.leyendo = true;
+      actualizarBotones();
+      await renderLectura();
+    }
+
+    async function imprimirCuaderno() {
+      if (!estado.leyendo) return;
+      if (estado.entidadesActivas && !estado.mapaEntidades) {
+        try {
+          estado.mapaEntidades = await cargarMapaEntidades();
+        } catch {
+          estado.mapaEntidades = {};
+        }
+      }
+      const zona = document.querySelector('#zona-impresion');
+      if (!zona) return;
+      zona.innerHTML = '';
+      const doc = el('div', 'impresion-ficha impresion-cuaderno');
+      doc.appendChild(el('div', 'impresion-marca', 'H-IMAGO'));
+      doc.appendChild(el('h1', 'impresion-titulo', estado.titulo || `Cuaderno ${indice}`));
+      if (estado.signatura) {
+        doc.appendChild(el('p', 'impresion-id', `SIGNATURA · ${estado.signatura}`));
+      }
+      doc.appendChild(el('p', 'impresion-meta',
+        `${proyecto.nombre} · ${new Date().toLocaleString('es-ES')}`));
+      const cuerpo = el('div', 'impresion-cuaderno-texto');
+      cuerpo.appendChild(crearContenidoLectura(texto.value, estado.entidadesActivas
+        ? (estado.mapaEntidades || {}) : {}, {
+        numerada: estado.numerando,
+        tokenizar: estado.entidadesActivas,
+        imprimir: true,
+      }));
+      doc.appendChild(cuerpo);
+      zona.appendChild(doc);
+
+      let limpiarTimer = null;
+      const limpiar = () => {
+        if (limpiarTimer) { clearTimeout(limpiarTimer); limpiarTimer = null; }
+        zona.innerHTML = '';
+      };
+      window.addEventListener('afterprint', limpiar, { once: true });
+      limpiarTimer = setTimeout(limpiar, 30000);
+      window.print();
+    }
+
+    btnImprimirCuaderno.addEventListener('click', () => { imprimirCuaderno(); });
 
     btnNumerar.addEventListener('click', () => {
       estado.numerando = !estado.numerando;
+      /* Cada activación/desactivación reinicia la configuración de folios:
+         al volver a numerar se empieza de cero, sin cortes anteriores. */
+      estado.fojas = [];
       numeros.hidden = !estado.numerando;
+      texto.wrap = estado.numerando ? 'off' : 'soft';
+      texto.classList.toggle('numerando', estado.numerando);
       btnNumerar.classList.toggle('modo-activo', estado.numerando);
+      estado.sucio = true;
+      notificarCambios();
       if (estado.numerando) pintarNumeros();
     });
 
+    btnEntidades.addEventListener('click', () => {
+      estado.entidadesActivas = !estado.entidadesActivas;
+      btnEntidades.classList.toggle('modo-activo', estado.entidadesActivas);
+      btnEntidades.setAttribute('aria-pressed', String(estado.entidadesActivas));
+      leyendaEntidades.hidden = !estado.editando || !estado.entidadesActivas;
+      estado.sucio = true;
+      notificarCambios();
+    });
+
     btnFoja.addEventListener('click', () => {
+      estado.numerando = true;
+      numeros.hidden = false;
+      texto.wrap = 'off';
+      texto.classList.add('numerando');
+      btnNumerar.classList.add('modo-activo');
       const pos = texto.selectionStart ?? texto.value.length;
       const antes = texto.value.slice(0, pos);
       const despues = texto.value.slice(pos);
-      const insercion = `${antes.endsWith('\n') ? '' : '\n'}\n`;
+      const insercion = '\n';
       texto.value = antes + insercion + despues;
       const lineasHasta = (antes + insercion).split('\n').length;
       if (lineasHasta > 1) {
-        estado.fojas = [...new Set([...estado.fojas, lineasHasta])].sort((a, b) => a - b);
+        estado.fojas = cortesFolioEfectivos(
+          texto.value, [...estado.fojas, lineasHasta]
+        );
       }
       estado.sucio = true;
       notificarCambios();
       texto.selectionStart = texto.selectionEnd = pos + insercion.length;
       texto.focus();
-      if (estado.numerando) programarPintarNumeros();
+      pintarNumeros();
+    });
+
+    /* BACKSPACE al inicio de una línea elimina el salto de folio de esa
+       línea y desplaza los cortes posteriores. Así un folio insertado se
+       puede borrar sin que reaparezca en la misma posición. */
+    texto.addEventListener('keydown', (evento) => {
+      if (evento.key !== 'Backspace' || evento.ctrlKey || evento.metaKey || evento.altKey) return;
+      if (texto.selectionStart !== texto.selectionEnd) return;
+      const pos = texto.selectionStart;
+      if (pos <= 0) return;
+      const antes = texto.value.slice(0, pos);
+      if (!antes.endsWith('\n')) return;
+      const linea = antes.split('\n').length;
+      const totalLineas = texto.value.split('\n').length;
+      const cortes = cortesFolioExactos(estado.fojas, totalLineas);
+      const teniaFolio = cortes.includes(linea);
+      const hayCortesDespues = cortes.some((corte) => corte > linea);
+      if (!teniaFolio && !hayCortesDespues) return;
+      evento.preventDefault();
+      estado.fojas = cortes
+        .filter((corte) => corte !== linea)
+        .map((corte) => (corte > linea ? corte - 1 : corte));
+      texto.value = texto.value.slice(0, pos - 1) + texto.value.slice(pos);
+      texto.selectionStart = texto.selectionEnd = pos - 1;
+      estado.sucio = true;
+      notificarCambios();
+      if (estado.numerando) pintarNumeros();
     });
 
     texto.addEventListener('input', () => {
@@ -1977,27 +2670,37 @@ function fabricarModuloEntidad(def) {
 
     btnGuardar.addEventListener('click', async () => {
       try {
-        await guardarCuaderno();
+        const resultado = await guardarCuaderno();
+        if (!resultado) return;
         notificarCambios();
-        aviso('Cuaderno guardado', 'exito');
+        aviso(resultado.mensaje, resultado.tipo);
       } catch (err) { aviso(err.message, 'error'); }
     });
 
-    btnCerrar.addEventListener('click', async () => {
+    async function cerrarCuadernoConAviso() {
       if (estado.sucio) {
         const ok = await confirmar('Hay cambios sin guardar en el cuaderno. ¿Cerrarlo y descartarlos?', 'Cambios sin guardar');
         if (!ok) return;
         texto.value = estado.contenidoGuardado;
         estado.fojas = estado.fojasGuardadas.slice();
+        estado.numerando = estado.numerandoGuardado;
+        estado.entidadesActivas = estado.entidadesGuardadas;
+        campoTitulo.entrada.value = estado.tituloGuardado;
+        campoSignatura.entrada.value = estado.signaturaGuardado;
         estado.sucio = false;
         notificarCambios();
         if (estado.numerando) pintarNumeros();
       }
       estado.editando = false;
+      estado.leyendo = false;
       actualizarBotones();
-    });
+    }
+
+    btnCancelar.addEventListener('click', cerrarCuadernoConAviso);
+    btnCerrar.addEventListener('click', cerrarCuadernoConAviso);
 
     btnEditar.addEventListener('click', () => {
+      estado.leyendo = false;
       if (estado.contenidoCargado) {
         estado.editando = true;
         actualizarBotones();
@@ -2010,6 +2713,62 @@ function fabricarModuloEntidad(def) {
         actualizarBotones();
         texto.focus();
       }, () => {});
+    });
+
+    btnDescargar.addEventListener('click', async () => {
+      btnDescargar.disabled = true;
+      try {
+        const r = await llamar(api.cuadernoExportar(estado.id, proyecto.id));
+        if (!r.cancelado) aviso(`Cuaderno descargado en «${r.ruta}»`, 'exito');
+      } catch (err) {
+        aviso(err.message, 'error');
+      } finally {
+        if (btnDescargar.isConnected) btnDescargar.disabled = false;
+      }
+    });
+
+    btnImportar.addEventListener('click', async () => {
+      const ok = await confirmar(
+        'Se reemplazará el contenido guardado de este cuaderno por el del archivo '
+        + 'Markdown de H-IMAGO. ¿Continuar?',
+        'Importar cuaderno'
+      );
+      if (!ok) return;
+      btnImportar.disabled = true;
+      try {
+        const r = await llamar(api.cuadernoImportar(estado.id, proyecto.id));
+        if (r.cancelado) return;
+        const cuaderno = r.cuaderno || {};
+        estado.contenidoGuardado = cuaderno.contenido || '';
+        estado.fojas = Array.isArray(cuaderno.fojas) ? cuaderno.fojas.slice() : [];
+        estado.fojas = cortesFolioEfectivos(estado.contenidoGuardado, estado.fojas);
+        estado.fojasGuardadas = estado.fojas.slice();
+        estado.titulo = cuaderno.titulo || '';
+        estado.signatura = cuaderno.signatura || '';
+        estado.tituloGuardado = estado.titulo;
+        estado.signaturaGuardado = estado.signatura;
+        estado.numerando = Boolean(cuaderno.numerada);
+        estado.numerandoGuardado = estado.numerando;
+        if (!estado.numerando) estado.fojas = [];
+        estado.fojasGuardadas = estado.fojas.slice();
+        estado.entidadesActivas = Boolean(cuaderno.entidades);
+        estado.entidadesGuardadas = estado.entidadesActivas;
+        estado.contenidoCargado = true;
+        estado.sucio = false;
+        texto.value = estado.contenidoGuardado;
+        campoTitulo.entrada.value = estado.titulo;
+        campoSignatura.entrada.value = estado.signatura;
+        actualizarTextoIdentidad();
+        actualizarBotones();
+        if (estado.numerando) pintarNumeros();
+        if (estado.leyendo) await renderLectura();
+        notificarCambios();
+        aviso('Cuaderno importado', 'exito');
+      } catch (err) {
+        aviso(err.message, 'error');
+      } finally {
+        if (btnImportar.isConnected) btnImportar.disabled = false;
+      }
     });
 
     btnEliminar.addEventListener('click', async () => {
@@ -2031,6 +2790,7 @@ function fabricarModuloEntidad(def) {
     } else if (estado.abrirAlCargar) {
       setTimeout(async () => {
         if (await asegurarContenido()) {
+          estado.leyendo = false;
           estado.editando = true;
           actualizarBotones();
           texto.focus();
@@ -2122,6 +2882,7 @@ function fabricarModuloEntidad(def) {
             await llamar(api.coincidenciaEliminar(coincidencia.id, proyecto.id));
             coincidencias = coincidencias.filter((x) => x.id !== coincidencia.id);
             pintarCoincidencias();
+            document.dispatchEvent(new CustomEvent('himago:contadores'));
             aviso('Coincidencia eliminada', 'exito');
           } catch (err) { aviso(err.message, 'error'); }
         });
@@ -2169,6 +2930,7 @@ function fabricarModuloEntidad(def) {
         inNotas.value = '';
         formCoincidencia.hidden = true;
         pintarCoincidencias();
+        document.dispatchEvent(new CustomEvent('himago:contadores'));
         aviso('Posible coincidencia registrada', 'exito');
       } catch (err) {
         aviso(err.message, 'error');
@@ -2691,14 +3453,101 @@ function fabricarModuloEntidad(def) {
       (r.destino_tipo === claveTipo() && r.destino_id === filaActual.id));
   }
 
+  function esOrigenDeLaFicha(r) {
+    return Boolean(r) && Boolean(filaActual)
+      && r.origen_tipo === claveTipo()
+      && Number(r.origen_id) === Number(filaActual.id);
+  }
+
+  /** Clave numérica para ordenar dataciones históricas. */
+  function claveFechaRelacion(valor) {
+    if (valor == null || valor === '') return null;
+    const texto = String(valor).trim();
+    if (!texto) return null;
+    if (/^-?\d{1,4}$/.test(texto)) {
+      const numero = Number(texto);
+      return Number.isFinite(numero) ? numero * 10000 : null;
+    }
+    if (typeof FechaHistorica !== 'undefined'
+      && typeof FechaHistorica.parsear === 'function') {
+      try {
+        const meta = FechaHistorica.parsear(texto);
+        if (meta && meta.anio != null) {
+          return meta.anio * 10000 + (meta.mes || 0) * 100 + (meta.dia || 0);
+        }
+      } catch { /* se intenta el año suelto */ }
+    }
+    const anio = /(-?\d{3,4})/.exec(texto);
+    return anio ? Number(anio[1]) * 10000 : null;
+  }
+
+  function claveOrdenRelacion(r) {
+    for (const valor of [
+      r.fecha_exacta_inicio,
+      r.anio_inicio,
+      r.fecha_exacta_fin,
+      r.anio_fin,
+    ]) {
+      const clave = claveFechaRelacion(valor);
+      if (clave != null) return clave;
+    }
+    return null;
+  }
+
+  function nombreOrdenRelacion(r) {
+    const esOrigen = esOrigenDeLaFicha(r);
+    const otroTipo = esOrigen ? r.destino_tipo : r.origen_tipo;
+    const otroId = esOrigen ? r.destino_id : r.origen_id;
+    const fila = (cacheEnt[otroTipo] || [])
+      .find((f) => Number(f.id) === Number(otroId));
+    if (fila) {
+      const apellidos = String(fila.apellidos || '').trim();
+      const nombre = String(fila.nombre || '').trim();
+      const orden = otroTipo === 'persona' ? (apellidos || nombre) : nombre;
+      if (orden) return orden;
+    }
+    const nombreRespaldo = esOrigen ? r.destino_nombre : r.origen_nombre;
+    return String(nombreRespaldo || '');
+  }
+
+  function compararRelaciones(a, b) {
+    const fechaA = claveOrdenRelacion(a);
+    const fechaB = claveOrdenRelacion(b);
+    if (fechaA != null && fechaB != null && fechaA !== fechaB) return fechaB - fechaA;
+    if (fechaA != null && fechaB == null) return -1;
+    if (fechaA == null && fechaB != null) return 1;
+    const tipoA = String(a.tipo || '');
+    const tipoB = String(b.tipo || '');
+    if (tipoA !== tipoB) return tipoB.localeCompare(tipoA, 'es', { sensitivity: 'base' });
+    const nombreA = nombreOrdenRelacion(a);
+    const nombreB = nombreOrdenRelacion(b);
+    if (nombreA !== nombreB) return nombreB.localeCompare(nombreA, 'es', { sensitivity: 'base' });
+    return Number(b.id) - Number(a.id);
+  }
+
+  /** Etiqueta visible del lado de la relación que corresponde a esta ficha. */
+  function descriptorRelacion(r) {
+    const esOrigen = esOrigenDeLaFicha(r);
+    const etiquetas = typeof etiquetasRelacion === 'function'
+      ? etiquetasRelacion(r.tipo)
+      : { origen: r.tipo, destino: r.tipo };
+    return {
+      esOrigen,
+      etiqueta: esOrigen ? etiquetas.origen : etiquetas.destino,
+      nombreActual: esOrigen ? r.origen_nombre : r.destino_nombre,
+      nombreOtro: esOrigen ? r.destino_nombre : r.origen_nombre,
+      flecha: typeof flechaRelacion === 'function' ? flechaRelacion(r.tipo) : '→',
+    };
+  }
+
   /** Pinta sólo la lista de relaciones, respetando la categoría activa
       (el formulario de alta no se recrea al filtrar). */
   function pintarListaRelaciones() {
     if (!refs.listaRel) return;
     const propias = relacionesPropias();
-    const visibles = filtroCategoriaRel
+    const visibles = (filtroCategoriaRel
       ? propias.filter((r) => categoriaRelacion(r.tipo) === filtroCategoriaRel)
-      : propias;
+      : propias).slice().sort(compararRelaciones);
 
     if (refs.barraCat) {
       $$('.rel-cat', refs.barraCat).forEach((b) => {
@@ -2717,15 +3566,17 @@ function fabricarModuloEntidad(def) {
 
     for (const r of visibles) {
       const item = el('div', 'relacion-item');
+      item.dataset.relacionId = String(r.id);
       if (relacionEnEdicion && relacionEnEdicion.id === r.id) item.classList.add('seleccionada');
       item.title = 'Clic para editar esta relación';
       const texto = el('div', 'relacion-texto');
       const lineaTipo = el('div', 'relacion-tipo');
-      const flecha = typeof window.flechaRelacion === 'function'
-        ? window.flechaRelacion(r.tipo)
-        : '→';
+      const descriptor = descriptorRelacion(r);
+      const etiqueta = el('span', 'rel-etiqueta', descriptor.etiqueta);
+      etiqueta.title = r.tipo;
+      lineaTipo.appendChild(etiqueta);
       lineaTipo.appendChild(el('span', 'relacion-tipo-texto',
-        `${r.origen_nombre} ${flecha} ${r.destino_nombre} · ${r.tipo}`));
+        `${descriptor.nombreActual} ${descriptor.flecha} ${descriptor.nombreOtro}`));
       if (typeof relacionPermitida === 'function'
         && !relacionPermitida(r.tipo, r.origen_tipo, r.destino_tipo)) {
         item.classList.add('relacion-fuera-taxonomia');
@@ -3365,11 +4216,16 @@ function fabricarModuloEntidad(def) {
       }
       actualizarPistaRestriccion();
       refs.pistaEdicion.hidden = false;
-      const flecha = typeof window.flechaRelacion === 'function'
-        ? window.flechaRelacion(r.tipo)
-        : '→';
-      refs.pistaEdicion.textContent = `Editando relación (${r.procedencia || 'MANUAL'}): ${r.origen_nombre} ${flecha} ${r.destino_nombre} (puedes cambiar el otro extremo). `;
-      refs.pistaEdicion.appendChild(refs.btnCancelarEdicion);
+      const descriptor = descriptorRelacion(r);
+      const etiqueta = el('span', 'rel-etiqueta', descriptor.etiqueta);
+      etiqueta.title = r.tipo;
+      refs.pistaEdicion.textContent = '';
+      refs.pistaEdicion.append(
+        `Editando relación (${r.procedencia || 'MANUAL'}): `,
+        etiqueta,
+        ` ${descriptor.nombreActual} ${descriptor.flecha} ${descriptor.nombreOtro} (puedes cambiar el otro extremo). `,
+        refs.btnCancelarEdicion
+      );
       refs.btnCancelarEdicion.hidden = false;
       refs.btnGuardarRelacion.disabled = false;
       btnAnadir.disabled = true;
@@ -3437,7 +4293,15 @@ function fabricarModuloEntidad(def) {
         if (!tarea.hayCambios()) continue;
         try {
           const resultado = await tarea.guardar();
-          if (resultado === false) ok = false;
+          if (resultado === false) {
+            ok = false;
+          } else if (resultado && resultado.errorEntidades) {
+            aviso(resultado.mensaje, 'error');
+            ok = false;
+          } else if (resultado && resultado.entidades
+            && (resultado.entidades.ambiguos?.length || resultado.entidades.invalidos)) {
+            aviso(resultado.mensaje, 'error');
+          }
         } catch (err) {
           aviso(err.message, 'error');
           ok = false;

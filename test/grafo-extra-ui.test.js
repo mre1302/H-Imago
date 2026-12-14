@@ -408,7 +408,8 @@ test('UI de grafo: dirección bidireccional según NRELACIONES', async () => {
   };
   const window = cargarGrafo(datos);
   assert.equal(window.esRelacionBidireccional('Amigos'), true);
-  assert.equal(window.esRelacionBidireccional('Correspondientes legales'), true);
+  assert.equal(window.esRelacionBidireccional('Correspondientes legales'), false);
+  assert.equal(window.esRelacionBidireccional('Correspondientes personales'), false);
   assert.equal(window.esRelacionBidireccional('Hermanos'), true);
   assert.equal(window.esRelacionBidireccional('Animadversión'), true);
   assert.equal(window.esRelacionBidireccional('Miembro'), false);

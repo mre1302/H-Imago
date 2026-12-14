@@ -29,7 +29,14 @@ exportaciones/
 exports/
 datos-investigacion/
 bloque-*.json
+# Fuentes de trabajo locales (ODS no distribuidos)
+*.ods
 *.json
 !/package.json
 !/package-lock.json
 !/src/vendor/leiden/package.json
+!/docs/formularios-bloques-ids.json
+
+# Caché de herramientas de empaquetado
+/.cache/
+/.tools/

@@ -547,7 +547,7 @@ test('Taxonomía: incluye las nuevas relaciones solicitadas', () => {
   assert.ok(tax.Económica.includes('Asentista/contratista'));
   assert.ok(tax.Económica.includes('Comitente – Comisionista'));
   assert.ok(!tax.Económica.includes('Mecenas/Benefactor – Beneficiario'));
-  assert.ok(tax.Institucional.includes('Emisario'));
+  assert.ok(!tax.Institucional.includes('Emisario'));
   assert.ok(tax.Institucional.includes('Espía/Infiltrado'));
   assert.ok(tax.Institucional.includes('Sancionado'));
   assert.ok(!tax.Institucional.includes('Infiltrado'));
@@ -566,6 +566,7 @@ test('Taxonomía: incluye las nuevas relaciones solicitadas', () => {
   assert.equal(normalizarTipoRelacion('Recluso'), 'Arrestado');
   assert.equal(contexto.window.flechaRelacion('Hermanos'), '↔');
   assert.equal(contexto.window.flechaRelacion('Animadversión'), '↔');
+  assert.equal(contexto.window.flechaRelacion('Simpatía'), '↔');
   assert.equal(contexto.window.flechaRelacion('Miembro'), '→');
   for (const etiqueta of [
     'Fiscal – Acusado', 'Fiscal – Defensor', 'Fiscal – Demandante',
@@ -576,7 +577,7 @@ test('Taxonomía: incluye las nuevas relaciones solicitadas', () => {
     assert.ok(tax.Legal.includes(etiqueta), `Falta «${etiqueta}» en Legal`);
   }
   for (const etiqueta of [
-    'Desprecio', 'Ambivalentes', 'Asesino – Asesinado',
+    'Desprecio', 'Ambivalentes',
     'Cómplice – Infractor', 'Enamorados', 'Encubridor – Infractor',
     'Espía – Espiado', 'Homicida – Fallecido', 'Indiferentes',
     'Enemistados', 'No correspondido', 'Sobrestimado',
@@ -585,6 +586,7 @@ test('Taxonomía: incluye las nuevas relaciones solicitadas', () => {
   ]) {
     assert.ok(tax.Sentimental.includes(etiqueta), `Falta «${etiqueta}» en Sentimental`);
   }
+  assert.ok(!tax.Sentimental.includes('Asesino – Asesinado'));
   assert.ok(!tax.Sentimental.includes('Ruptura'));
   assert.ok(!tax.Sentimental.includes('Rechazo'));
 });
@@ -592,7 +594,7 @@ test('Taxonomía: incluye las nuevas relaciones solicitadas', () => {
 test('Inicio: lema y pie actualizados', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.html'), 'utf8');
   assert.match(html, /Prosopografía y visualización de redes sociales históricas/);
-  assert.match(html, /H-IMAGO — Visualización de redes sociales históricas · Electron \+ SQLite\/MySQL/);
+  assert.match(html, /H-IMAGO — Licencia MIT · Electron \+ SQLite\/MySQL/);
 });
 
 test('Taxonomía: listas alfabéticas dentro de cada categoría', () => {
@@ -627,14 +629,48 @@ test('Taxonomía: recuento de categorías y tipos del mapeo vigente', () => {
       Comunicacional: 4,
       Económica: 11,
       Familiar: 32,
-      Institucional: 33,
+      Institucional: 32,
       Legal: 23,
-      Sentimental: 33,
+      Sentimental: 32,
       Territorial: 25,
     }
   );
-  assert.equal(Object.values(tax).flat().length, 183);
-  assert.equal(contexto.window.RELACIONES_TIPOS.length, 183);
+  assert.equal(Object.values(tax).flat().length, 181);
+  assert.equal(contexto.window.RELACIONES_TIPOS.length, 181);
+});
+
+test('Taxonomía: etiquetas visibles de origen y destino', () => {
+  const contexto = { window: {}, console: { log() {} } };
+  vm.createContext(contexto);
+  vm.runInContext(
+    fs.readFileSync(path.join(__dirname, '..', 'src', 'js', 'modulos', 'taxonomia-relaciones.js'), 'utf8'),
+    contexto
+  );
+  const w = contexto.window;
+  const etiquetas = w.ETIQUETAS_LADOS_RELACION;
+  assert.equal(Object.keys(etiquetas).length, 181);
+  for (const [tipo, lados] of Object.entries(etiquetas)) {
+    assert.ok(lados[0], `${tipo}: falta la etiqueta de origen`);
+    assert.ok(lados[1], `${tipo}: falta la etiqueta de destino`);
+  }
+  const lados = (tipo) => JSON.parse(JSON.stringify(w.etiquetasRelacion(tipo)));
+  assert.deepEqual(lados('Jefe – Secretario'),
+    { origen: 'Jefe', destino: 'Secretario' });
+  assert.deepEqual(lados('Correspondientes legales'),
+    { origen: 'Remitente legal', destino: 'Destinatario legal' });
+  assert.deepEqual(lados('Empleado'),
+    { origen: 'Empleado', destino: 'Nominación' });
+  assert.deepEqual(lados('Hermanos'),
+    { origen: 'Hermanos', destino: 'Hermanos' });
+  assert.deepEqual(lados('Tipo personalizado'),
+    { origen: 'Tipo personalizado', destino: 'Tipo personalizado' });
+  const jefe = w.RELACIONES_TIPOS.find((entrada) => entrada.etiqueta === 'Jefe – Secretario');
+  assert.equal(jefe.etiquetaOrigen, 'Jefe');
+  assert.equal(jefe.etiquetaDestino, 'Secretario');
+  assert.equal(w.esRelacionBidireccional('Correspondientes legales'), false);
+  assert.equal(w.esRelacionBidireccional('Correspondientes personales'), false);
+  assert.equal(w.flechaRelacion('Correspondientes legales'), '→');
+  assert.equal(w.flechaRelacion('Correspondientes personales'), '→');
 });
 
 test('Taxonomía: COMUNICACIONALES y traslados a TERRITORIAL', () => {
@@ -697,8 +733,8 @@ test('Taxonomía: restricciones de origen y destino por tipo de relación', () =
   assert.equal(w.relacionPermitida('Violentador – Violentado', 'persona', 'institucion'), false);
   assert.equal(w.relacionPermitida('Mecenas/Donante – Beneficiario', 'persona', 'persona'), true);
   assert.equal(w.relacionPermitida('Patrón – Esclavo', 'persona', 'persona'), true);
-  assert.equal(w.relacionPermitida('Emisario', 'persona', 'persona'), true);
-  assert.equal(w.relacionPermitida('Emisario', 'persona', 'patrimonio'), true);
+  assert.equal(w.restriccionRelacion('Emisario'), null);
+  assert.equal(w.categoriaRelacion('Emisario'), '');
   assert.equal(w.relacionPermitida('Sancionado', 'persona', 'institucion'), true);
   assert.equal(w.relacionPermitida('Sancionado', 'persona', 'persona'), false);
   assert.equal(w.relacionPermitida('Espía/Infiltrado', 'persona', 'institucion'), true);
@@ -713,7 +749,7 @@ test('Taxonomía: restricciones de origen y destino por tipo de relación', () =
   assert.equal(w.restriccionRelacion('Guardia – Dependiente'), null);
   assert.ok(!w.relacionesPorOrigen('persona').includes('Guardia – Dependiente'));
   assert.ok(w.relacionesPorOrigen('persona').includes('Espía/Infiltrado'));
-  assert.ok(w.relacionesPorOrigen('persona').includes('Emisario'));
+  assert.ok(!w.relacionesPorOrigen('persona').includes('Emisario'));
   assert.ok(w.relacionesPorOrigen('persona').includes('Sancionado'));
   assert.ok(!w.relacionesPorOrigen('persona').includes('Infiltrado'));
   assert.ok(!w.relacionesPorOrigen('persona').includes('Espiado'));
@@ -749,7 +785,9 @@ test('Taxonomía: restricciones de origen y destino por tipo de relación', () =
   assert.equal(w.relacionPermitida('Juez – Acusado', 'persona', 'institucion'), true);
   assert.equal(w.relacionPermitida('Juez – Demandante', 'persona', 'institucion'), true);
   assert.equal(w.relacionPermitida('Juez – Sobreseído', 'persona', 'institucion'), true);
-  assert.equal(w.relacionPermitida('Asesino – Asesinado', 'persona', 'persona'), true);
+  assert.equal(w.restriccionRelacion('Asesino – Asesinado'), null);
+  assert.equal(w.categoriaRelacion('Asesino – Asesinado'), '');
+  assert.ok(!w.relacionesPorOrigen('persona').includes('Asesino – Asesinado'));
   assert.equal(w.relacionPermitida('Cómplice – Infractor', 'persona', 'persona'), true);
   assert.equal(w.relacionPermitida('Enamorados', 'persona', 'persona'), true);
   assert.equal(w.relacionPermitida('Encubridor – Infractor', 'persona', 'persona'), true);

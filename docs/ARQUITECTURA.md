@@ -15,6 +15,7 @@
 | Copias de seguridad | `db/respaldo.js` | Copia previa a migraciones MySQL con `mysqldump` |
 | Reglas de automatización | `db/relaciones-automaticas.js` | Generación y reconciliación de relaciones `AUTOMATIZADA`/`EDITADA` |
 | Búsqueda general | `db/busqueda.js`, `src/js/modulos/busqueda.js` | Normalización, puntuación, fragmentos, índice del proyecto y filtros por tipo |
+| Coincidencias | `src/js/modulos/coincidencias.js` | Todos los casos registrados, agrupados por tipo de entidad y ordenados alfabéticamente |
 | Análisis RSH | `lib/analisis-rsh/`, `db/analisis-rsh-worker.js`, `src/js/modulos/analisis-rsh-ui.js` | Red analítica opcional, métricas, Leiden vendorizado, worker y panel de resultados |
 | Renderer | `src/js/` y `src/js/modulos/` | Índice, fichas, relaciones, grafo, mapa, búsqueda, fechas y bloques |
 | Autoprueba | `scripts/autoprueba.js` | Recorrido automatizado de la interfaz; no se empaqueta en producción |
@@ -26,8 +27,8 @@
    **SIGNATURA** inmediatamente a su derecha.
 2. `scripts/generar-formularios-bloques.py` lee el ODS y genera
    `src/js/modulos/formularios-bloques.js`.
-3. Los identificadores de campo se toman del libro de campo local
-   `formularios-bloques-ids.json`, que tampoco se distribuye: cada clave
+3. Los identificadores de campo se toman del ledger versionado
+   `docs/formularios-bloques-ids.json`, incluido en el repositorio: cada clave
    `formulario::NOMBRE::ocurrencia` conserva su id aunque se reordenen o
    inserten campos en el ODS; los nombres nuevos reciben el siguiente id libre
    del formulario, de modo que los datos guardados y las reglas de
@@ -46,7 +47,58 @@ en el ODS local y se regenera con:
 python3 scripts/generar-formularios-bloques.py
 ```
 
-El generador requiere las fuentes locales, que no se incluyen en el repositorio.
+El generador requiere el ODS local, que no se incluye en el repositorio; el
+ledger de identificadores sí se distribuye para conservar la compatibilidad de
+los datos.
+
+> **Nota de la copia experimental:** esta rama añade las migraciones v11
+> (`titulo` y `signatura` en cuadernos y bloques de registro) y v12 (modos
+> `numerada` y `entidades` de los cuadernos) y conserva el ledger versionado
+> `docs/formularios-bloques-ids.json` para la generación de formularios. La
+> fuente ODS de trabajo no se distribuye en el repositorio.
+
+## Cuadernos y tokens de entidad
+
+El botón **ENTIDADES** del editor de cuadernos activa un modo manual de creación
+de entidades. `lib/tokens-entidades.js` extrae los tokens
+`[[PE:Apellidos, Nombres]]`, `[[IN:Nombre]]`, `[[LU:Nombre]]` y
+`[[PA:Nombre]]`; el proceso principal valida el texto y
+`db.crearEntidadesDesdeTokens` crea las entidades que aún no existan, reutiliza
+una única coincidencia por nombre normalizado y evita duplicados dentro del
+mismo lote. Si el nombre coincide con varias fichas, no elige ni fusiona
+ninguna: devuelve el caso como ambiguo y la interfaz avisa para resolverlo
+manualmente. La leyenda de tokens se renderiza como botones: al pulsar uno se
+inserta la plantilla en la posición del cursor y se selecciona el texto de
+ejemplo para sustituirlo directamente. Los tokens permanecen en la
+transcripción. Sin el botón activo, el texto del cuaderno no se interpreta.
+
+La vista de lectura se abre al pulsar el título del cuaderno. Respeta los modos
+persistidos del cuaderno (`numerada` y `entidades`): muestra numeración y cortes
+de folio cuando `numerada` está activo, y resuelve los tokens contra las
+entidades existentes, coloreándolos por tipo y enlazando cada aparición con su
+ficha cuando hay una única coincidencia; si hay varias, la aparición se marca
+como ambigua. Los cortes de folio se desplazan a la primera línea con
+texto desde el corte; así los folios consecutivos separados solo por líneas
+vacías se reducen a uno y la etiqueta cae sobre el contenido. Apagar **NUMERAR
+LÍNEAS** y guardar desactiva también la numeración y los folios en la lectura y
+en el Markdown exportado, y borra la configuración de folios: al reactivar el
+modo la numeración empieza de cero. **BACKSPACE** al inicio de una línea con
+folio elimina ese corte y desplaza los posteriores. Sin esos modos, el texto se
+muestra plano. La misma vista ofrece la impresión del texto sin modificar el
+cuaderno; el Markdown exportado aplica la misma decisión entre texto plano y
+texto numerado.
+
+## Bloques de registro: documento e impresión
+
+El **TÍTULO** de cada tarjeta de BLOQUES DE REGISTRO (y la acción **VER**) carga
+el bloque bajo demanda y lo representa como documento de solo lectura: cabecera
+con título, signatura y contexto, secciones y campos, personas, patrimonios,
+instituciones y grupos repetibles, resolviendo las referencias a entidades por
+su nombre. El tipo de bloque no abre la visualización. No se crean campos de
+formulario en esta vista. **IMPRIMIR** reutiliza el mismo
+documento en `#zona-impresion`, de modo que la impresión conserva la estructura
+documental en lugar del formulario. El editor sigue disponible con **EDITAR** y
+mantiene sus acciones de guardado, importación, descarga y eliminación.
 
 ## Migraciones
 
@@ -94,6 +146,43 @@ agrupado por categoría). Si hay un filtro activo, los resultados se limitan a
 esa categoría; sin filtros, la búsqueda recorre todo el corpus. Las
 transcripciones se buscan en `cuadernos.contenido`; la columna heredada
 `fuentes.transcripcion` no se indexa porque el formulario ya no la usa.
+
+## Coincidencias
+
+La sección **Coincidencias** del menú de ANÁLISIS reúne todos los casos
+registrados desde el bloque «Fusiones y coincidencias» de las fichas. Consulta
+`coincidencia:listar` y carga únicamente los resúmenes de los tipos presentes
+para resolver nombre e identificador de ambas fichas. Los casos se agrupan por
+tipo de entidad (Personas, Instituciones, Lugares y Patrimonios) y se ordenan
+alfabéticamente dentro de cada grupo por la primera ficha del par. Cada caso
+enlaza con sus dos fichas, muestra las notas y la fecha de registro; el contador
+del menú usa la estadística `coincidencias` del proyecto. La vista se actualiza
+al entrar, con el botón «Actualizar» y cuando se registra o elimina una
+coincidencia desde una ficha.
+
+## Copias, diagnóstico, mapas y actualizaciones
+
+`main.js` crea copias manuales de la base conectada mediante `db:respaldo`.
+En SQLite la copia usa `VACUUM INTO`; en MySQL/MariaDB se usa `mysqldump`. No
+hay copias automáticas, temporizadores ni tareas periódicas: la decisión de
+copiar queda siempre en manos de la persona que investiga. El diagnóstico copia
+al portapapeles versión, Electron, sistema, motor y ruta de la base, y sandbox.
+
+La configuración incorpora `mapaTiles` y `mapaAtribucion`. La plantilla debe
+usar HTTPS y contener `{z}`, `{x}` e `{y}`; el georreferenciador la aplica con
+OpenStreetMap como valor por defecto. La CSP de `proyecto.html` permite imágenes
+HTTPS para admitir proveedores de teselas alternativos.
+
+La comprobación de actualizaciones es exclusivamente manual desde la pantalla
+de inicio. Consulta la última publicación de GitHub y, si la etiqueta es
+superior a la versión instalada, ofrece abrir la página de descarga. No hay
+temporizador ni consulta automática al arrancar. `lib/actualizaciones.js`
+compara la parte numérica y los sufijos experimentales, de modo que una versión
+estable `0.0.30` es posterior a `0.0.30-p`.
+
+Si el almacén de claves del sistema solo ofrece `basic_text`, la contraseña
+MySQL no se persiste: se mantiene en memoria durante la sesión y se retira del
+archivo de configuración.
 
 ## Vista de grafo
 

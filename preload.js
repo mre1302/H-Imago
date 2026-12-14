@@ -13,6 +13,11 @@ contextBridge.exposeInMainWorld('api', {
   dbConectar: (cfg) => invocar('db:conectar', cfg),
   dbProbar: (cfg) => invocar('db:probar', cfg),
   dbEstado: () => invocar('db:estado'),
+  dbRespaldo: (destino) => invocar('db:respaldo', destino),
+
+  // Actualizaciones y soporte
+  comprobarActualizaciones: () => invocar('app:comprobar-actualizaciones'),
+  copiarDiagnostico: () => invocar('app:diagnostico'),
 
   // Proyectos
   proyectoListar: () => invocar('proyecto:listar'),
@@ -50,7 +55,10 @@ contextBridge.exposeInMainWorld('api', {
   cuadernoObtener: (id, proyectoId) => invocar('cuaderno:obtener', id, proyectoId),
   cuadernoCrear: (fuenteId, proyectoId) => invocar('cuaderno:crear', fuenteId, proyectoId),
   cuadernoActualizar: (id, datos, proyectoId) => invocar('cuaderno:actualizar', id, datos, proyectoId),
+  cuadernoCrearEntidades: (id, proyectoId, texto) => invocar('cuaderno:crear-entidades', id, proyectoId, texto),
   cuadernoEliminar: (id, proyectoId) => invocar('cuaderno:eliminar', id, proyectoId),
+  cuadernoExportar: (id, proyectoId) => invocar('cuaderno:exportar', id, proyectoId),
+  cuadernoImportar: (id, proyectoId) => invocar('cuaderno:importar', id, proyectoId),
 
   // Bloques de registro (fuentes)
   bloqueListar: (fuenteId, proyectoId) => invocar('bloque:listar', fuenteId, proyectoId),
@@ -61,6 +69,8 @@ contextBridge.exposeInMainWorld('api', {
   bloqueEliminar: (id, proyectoId) => invocar('bloque:eliminar', id, proyectoId),
   bloqueExportar: (id, proyectoId) => invocar('bloque:exportar', id, proyectoId),
   bloqueImportar: (id, proyectoId) => invocar('bloque:importar', id, proyectoId),
+  bloqueImportarNuevo: (fuenteId, proyectoId) => invocar('bloque:importar-nuevo', fuenteId, proyectoId),
+  bloqueImportarLote: (fuenteId, proyectoId) => invocar('bloque:importar-lote', fuenteId, proyectoId),
 
   // Grafo
   grafoDatos: (proyectoId) => invocar('grafo:datos', proyectoId),

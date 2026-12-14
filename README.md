@@ -9,29 +9,31 @@
 # H-IMAGO
 
 [![Web del proyecto](https://img.shields.io/badge/Web-mre1302.github.io%2FH--Imago-e0a92f?logo=githubpages&logoColor=white)](https://mre1302.github.io/H-Imago/)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24589068.svg)](https://doi.org/10.5281/zenodo.24589068)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24475874.svg)](https://doi.org/10.5281/zenodo.24475874)
 [![Patrocinar H-IMAGO](https://img.shields.io/badge/Patrocinar-GitHub%20Sponsors-ea4aaa?logo=github&logoColor=white)](https://github.com/sponsors/mre1302)
 
 Aplicación de escritorio (Electron + SQLite/MySQL) para la **investigación prosopográfica** y la **visualización de redes sociales históricas**.
 
 **Web del proyecto:** [mre1302.github.io/H-Imago](https://mre1302.github.io/H-Imago/)
 
+> **Versión oficial:** esta copia corresponde a la release estable `0.0.30`, que sucede a la versión publicada `0.0.29`.
+
 ## Descargar H-IMAGO
 
 **No necesitas saber programar ni usar Git.** Descarga el archivo correspondiente a tu sistema y ábrelo.
 
-**Versión 0.0.29** · 27 de noviembre de 2026
+**Versión 0.0.30** · 14 de diciembre de 2026
 
 | Sistema | Descarga | Cómo se usa |
 |---|---|---|
-| **Windows 10/11 (64 bits)** | [**Instalador H-IMAGO**](https://github.com/mre1302/H-Imago/releases/download/v0.0.29/H-IMAGO-0.0.29-Setup.exe) | Recomendado. Abre el archivo y sigue el asistente. |
-| **Windows portable** | [**H-IMAGO portable (ZIP)**](https://github.com/mre1302/H-Imago/releases/download/v0.0.29/H-IMAGO-0.0.29-win-x64-portable.zip) | Descomprime el ZIP y ejecuta `H-IMAGO.exe`. |
-| **Linux (AppImage)** | [**H-IMAGO AppImage**](https://github.com/mre1302/H-Imago/releases/download/v0.0.29/H-IMAGO-0.0.29.AppImage) | Dale permisos de ejecución (`chmod +x H-IMAGO-0.0.29.AppImage`) y ábrelo. |
-| **Debian / Ubuntu (64 bits)** | [**Paquete .deb**](https://github.com/mre1302/H-Imago/releases/download/v0.0.29/h-imago_0.0.29_amd64.deb) | Ábrelo con el instalador de paquetes o instálalo con `sudo apt install ./h-imago_0.0.29_amd64.deb`. |
+| **Windows 10/11 (64 bits)** | [**Instalador H-IMAGO**](https://github.com/mre1302/H-Imago/releases/download/v0.0.30/H-IMAGO-0.0.30-Setup.exe) | Recomendado. Abre el archivo y sigue el asistente. |
+| **Windows portable** | [**H-IMAGO portable (ZIP)**](https://github.com/mre1302/H-Imago/releases/download/v0.0.30/H-IMAGO-0.0.30-win-x64-portable.zip) | Descomprime el ZIP y ejecuta `H-IMAGO.exe`. |
+| **Linux (AppImage)** | [**H-IMAGO AppImage**](https://github.com/mre1302/H-Imago/releases/download/v0.0.30/H-IMAGO-0.0.30.AppImage) | Dale permisos de ejecución (`chmod +x H-IMAGO-0.0.30.AppImage`) y ábrelo. |
+| **Debian / Ubuntu (64 bits)** | [**Paquete .deb**](https://github.com/mre1302/H-Imago/releases/download/v0.0.30/h-imago_0.0.30_amd64.deb) | Ábrelo con el instalador de paquetes o instálalo con `sudo apt install ./h-imago_0.0.30_amd64.deb`. |
 
-También puedes ver todos los archivos en la [página de la release](https://github.com/mre1302/H-Imago/releases/tag/v0.0.29). Para futuras versiones, consulta [Releases](https://github.com/mre1302/H-Imago/releases).
+También puedes ver todos los archivos en la [página de la release](https://github.com/mre1302/H-Imago/releases/tag/v0.0.30). Para futuras versiones, consulta [Releases](https://github.com/mre1302/H-Imago/releases).
 
-> **Nota para Windows:** el instalador de la versión 0.0.29 todavía no está firmado digitalmente. Es posible que SmartScreen muestre una advertencia. Si decides continuar, pulsa **Más información → Ejecutar de todas formas**.
+> **Nota para Windows:** el instalador de la versión 0.0.30 todavía no está firmado digitalmente. Es posible que SmartScreen muestre una advertencia. Si decides continuar, pulsa **Más información → Ejecutar de todas formas**.
 
 **Requisitos:** Windows 10/11 de 64 bits o Linux de 64 bits. No hace falta instalar Node.js, Git ni una base de datos. En modo personal, SQLite va incluido.
 
@@ -39,7 +41,7 @@ También puedes ver todos los archivos en la [página de la release](https://git
 
 ### Verificar descargas
 
-La versión 0.0.29 incluye `SHA256SUMS-windows.txt` y
+La versión 0.0.30 incluye `SHA256SUMS-windows.txt` y
 `SHA256SUMS-linux.txt`. En Linux:
 
 ```bash
@@ -49,17 +51,17 @@ sha256sum -c SHA256SUMS-linux.txt
 En Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\H-IMAGO-0.0.29-Setup.exe -Algorithm SHA256
+Get-FileHash .\H-IMAGO-0.0.30-Setup.exe -Algorithm SHA256
 ```
 
 Las builds de Linux no llevan firma Authenticode; su integridad se comprueba con
 las sumas y con la atestación de procedencia de GitHub Actions:
 
 ```bash
-gh attestation verify H-IMAGO-0.0.29.AppImage --repo mre1302/H-Imago
+gh attestation verify H-IMAGO-0.0.30.AppImage --repo mre1302/H-Imago
 ```
 
-## Novedades de 0.0.29
+## Base consolidada de 0.0.29
 
 - **Análisis RSH**: capa opcional de análisis de redes sociales históricas con
   grado, intermediación, cercanía, vector propio/PageRank, comunidades Leiden,
@@ -77,52 +79,80 @@ gh attestation verify H-IMAGO-0.0.29.AppImage --repo mre1302/H-Imago
 - **Documentación**: se publican la arquitectura, la metodología del Análisis
   RSH y la matriz de relaciones.
 
+## Novedades de 0.0.30
+
+- **Cuadernos de transcripción**: TÍTULO y SIGNATURA, exportación e importación
+  en Markdown propio de H-IMAGO, botones para insertar tokens de entidad y
+  numeración de líneas con folios revisables y eliminables.
+- **Bloques de registro**: TÍTULO y SIGNATURA en la cabecera, vista documental
+  e impresión, importación de bloques nuevos y por lote, y migraciones de
+  esquema v11 y v12.
+- **Relaciones**: etiquetas visibles de origen y destino; la matriz de trabajo
+  contiene 181 tipos.
+- **Coincidencias**: sección de ANÁLISIS con todos los casos agrupados por tipo
+  de entidad y ordenados alfabéticamente.
+- **Copias de seguridad**: copia manual de la base conectada desde Configuración,
+  sin copias automáticas ni tareas periódicas.
+- **Diagnóstico**: botón para copiar al portapapeles la versión, Electron,
+  sistema y base de datos.
+- **Mapas configurables**: plantilla de teselas y atribución editables desde
+  Configuración, con OpenStreetMap como opción por defecto.
+- **Actualizaciones**: comprobación manual desde el inicio; sin consultas
+  automáticas ni avisos de red al arrancar.
+- **Credenciales**: la contraseña MySQL no se guarda en disco cuando el sistema
+  solo ofrece un almacén de claves básico.
+- **Arranque Linux**: AppImage con detección de sandbox y caída controlada a
+  `--no-sandbox` solo cuando el sistema no admite user namespaces.
+- **Pruebas**: cobertura específica de cuadernos, importación de bloques,
+  etiquetas de relación, vista de coincidencias y comparación de versiones.
+
+
 ## Capturas
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/capturas/01-inicio.png" alt="Pantalla de inicio de H-IMAGO" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/01-inicio.png" alt="Pantalla de inicio de H-IMAGO" width="100%">
       <br><sub>Inicio y proyectos guardados</sub>
     </td>
     <td width="50%">
-      <img src="docs/capturas/grafo-detalle-williams.jpg" alt="Detalle de la red con una entidad seleccionada y sus relaciones" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/grafo-detalle-williams.jpg" alt="Detalle de la red con una entidad seleccionada y sus relaciones" width="100%">
       <br><sub>Nodo seleccionado y relaciones</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/capturas/grafo-analisis-rsh.jpg" alt="Panel de Análisis RSH con la red completa y las métricas disponibles" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/grafo-analisis-rsh.jpg" alt="Panel de Análisis RSH con la red completa y las métricas disponibles" width="100%">
       <br><sub>Análisis RSH</sub>
     </td>
     <td width="50%">
-      <img src="docs/capturas/04-georreferenciador.png" alt="Georreferenciador con mapa" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/04-georreferenciador.png" alt="Georreferenciador con mapa" width="100%">
       <br><sub>Georreferenciador</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/capturas/05-personas.png" alt="Ficha de persona y relaciones" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/05-personas.png" alt="Ficha de persona y relaciones" width="100%">
       <br><sub>Personas y relaciones</sub>
     </td>
     <td width="50%">
-      <img src="docs/capturas/06-busqueda.png" alt="Búsqueda general" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/06-busqueda.png" alt="Búsqueda general" width="100%">
       <br><sub>Búsqueda general</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/capturas/07-patrimonios.png" alt="Listado de patrimonios" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/07-patrimonios.png" alt="Listado de patrimonios" width="100%">
       <br><sub>Patrimonios</sub>
     </td>
     <td width="50%">
-      <img src="docs/capturas/08-fuentes.png" alt="Fuentes y registros" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/08-fuentes.png" alt="Fuentes y registros" width="100%">
       <br><sub>Fuentes y registros</sub>
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center" width="100%">
-      <img src="docs/capturas/09-bloques-registro.png" alt="Editor de bloques de registro" width="100%">
+      <img src="https://mre1302.github.io/H-Imago/capturas/09-bloques-registro.png" alt="Editor de bloques de registro" width="100%">
       <br><sub>Bloques de registro</sub>
     </td>
   </tr>
@@ -138,11 +168,12 @@ gh attestation verify H-IMAGO-0.0.29.AppImage --repo mre1302/H-Imago
    2.1. Vista de grafo - red social histórica (simulación de fuerzas, arrastrar nodos, zoom, filtros, exportar PNG y Análisis RSH opcional)
    2.2. Georreferenciador — mapa OpenStreetMap (Leaflet) para capturar coordenadas de los lugares
    2.3. Búsqueda general — índice de entidades, relaciones, bloques y transcripciones, con filtros por tipo
-   2.4. Personas — fichas prosopográficas
-   2.5. Instituciones
-   2.6. Lugares
-   2.7. Patrimonios
-   2.8. Fuentes — con transcripciones
+   2.4. Coincidencias — casos registrados en las fichas, agrupados por tipo de entidad y ordenados alfabéticamente
+   2.5. Personas — fichas prosopográficas
+   2.6. Instituciones
+   2.7. Lugares
+   2.8. Patrimonios
+   2.9. Fuentes — con transcripciones
 3. **Guardar proyecto** (también con `Ctrl+S`)
 4. **Volver al inicio** (index)
 5. **Configuración** — modo personal (SQLite) o modo equipo (MySQL/MariaDB)
@@ -298,9 +329,10 @@ proyecto):
   preferencia se recuerda entre sesiones y afecta al grafo y al georreferenciador.
 - **Distribución**: los artefactos de `dist/` se generan con `electron-builder`;
   para una distribución institucional se recomienda firmar el instalador y
-  publicar sus hashes. La configuración incluye fuses de Electron para desactivar
-  `ELECTRON_RUN_AS_NODE`, la inspección por línea de comandos y la carga de código
-  fuera del ASAR.
+  publicar sus hashes. El empaquetado Linux fija las versiones y los SHA-256 de
+  `appimagetool` y del runtime de AppImage. La configuración incluye fuses de
+  Electron para desactivar `ELECTRON_RUN_AS_NODE`, la inspección por línea de
+  comandos y la carga de código fuera del ASAR.
 - **Logotipo**: la barra superior del proyecto muestra el monograma **H-I** con
   sus variantes clara y oscura (`src/assets/marca-himago-claro.webp` y
   `marca-himago-oscuro.webp`), conmutadas según el tema sin descargar las dos;
@@ -315,7 +347,7 @@ proyecto):
   aproximada («c. 1451») se expresa con el intervalo de años.
 - **Taxonomía de RELACIONES**: las relaciones usan un vocabulario categorizado
   (Clientelar, Comunicacional, Económica, Familiar, Institucional, Legal,
-  Sentimental, Territorial — 183 tipos según la taxonomía del proyecto, en
+  Sentimental, Territorial — 181 tipos según la taxonomía del proyecto, en
   `src/js/modulos/taxonomia-relaciones.js`). La etiqueta « – » nombra el lado origen y el
   lado destino («Capataz – Subalterno»); « / » agrupa tópicos de un mismo lado y
   las etiquetas sin « – » comparten el mismo nombre en ambos lados.
@@ -389,11 +421,37 @@ proyecto):
   muestra en el formulario.
 - **Cuadernos de transcripción (FUENTES)**: bajo el formulario, «+ Añadir
   cuaderno» crea cuadernos de texto extenso (uno o varios por fuente, tabla
-  `cuadernos` en cascada). Cada cuaderno tiene en su cabecera **NUMERAR LÍNEAS**
-  (gutter de números sincronizado con el desplazamiento) e **INSERTAR FOJA**
-  (introduce una línea en blanco y reinicia la numeración en una nueva foja,
-  tantas veces como se quiera; las fojas se guardan con el cuaderno) y en el
-  pie **CERRAR · GUARDAR · EDITAR · ELIMINAR** con confirmación de descartes.
+  `cuadernos` en cascada). Cada cuaderno tiene en su cabecera **ENTIDADES**,
+  **NUMERAR LÍNEAS** (gutter de números sincronizado con el desplazamiento) e
+  **INSERTAR FOLIO** (introduce una línea en blanco y reinicia la numeración en
+  un nuevo folio, tantas veces como se quiera; los folios se guardan con el
+  cuaderno) y en el pie **CERRAR · GUARDAR · EDITAR · ELIMINAR** con
+  confirmación de descartes. Los cortes de folio se anclan a la primera línea
+  con texto y los cortes consecutivos sobre líneas vacías se reducen a uno.
+  Al desactivar **NUMERAR LÍNEAS** se borran los folios y, al reactivarla, la
+  numeración empieza de nuevo. **BACKSPACE** al inicio de un folio lo elimina.
+  Los modos **NUMERAR LÍNEAS** y **ENTIDADES** se guardan con el cuaderno.
+- **Entidades desde cuadernos**: el botón **ENTIDADES** de la cabecera del
+  cuaderno activa la creación manual de entidades mediante tokens. Admite
+  `[[PE:Apellidos, Nombres]]`, `[[IN:Nombre]]`, `[[LU:Nombre]]` y
+  `[[PA:Nombre]]`. La leyenda de tokens es interactiva: al pulsar cada tipo se
+  inserta la plantilla en la posición del cursor y se selecciona el texto de
+  ejemplo para escribir el nombre directamente. Al guardar el cuaderno se crean
+  las entidades que aún no existan; los tokens permanecen en la transcripción.
+  Si un nombre coincide con varias fichas, no se elige ni se fusiona ninguna:
+  se avisa para resolverlo manualmente. Sin **ENTIDADES** activo, el texto se
+  trata como texto simple.
+- **Lectura e impresión de cuadernos**: al pulsar el título del cuaderno se
+  despliega una vista de solo lectura. Si el cuaderno tiene activado **NUMERAR
+  LÍNEAS**, la lectura muestra la numeración y los cortes de folio; si se apaga
+  y se guarda, la lectura y el `.md` vuelven a texto plano y se borran los
+  folios; al reactivar la numeración se empieza de cero. Si
+  **ENTIDADES** está activo, los tokens aparecen coloreados por tipo (personas
+  en rojo, instituciones en azul, lugares en verde y patrimonios en violeta) y
+  enlazan con su ficha cuando la entidad existe; si el nombre coincide con
+  varias fichas, se marca como ambiguo y no se enlaza a ninguna. La vista
+  incorpora **IMPRIMIR** para imprimir el texto visualizado. El `.md` descargado
+  aplica la misma decisión entre texto plano y texto numerado.
 - **Bloques de registro (FUENTES)**: «+ Añadir bloque de registro» despliega dos
   barras de etiquetas: **temporal** (SIGLOS XVI-XVII · XVIII-XIX · XX-XXI) y
   **espacial** (HISPANOAMÉRICA). Por ahora sólo está habilitada la combinación
@@ -409,8 +467,13 @@ proyecto):
   de bienes, Testamentos y Legados testamentarios, y las secciones DEBE y
   HABER de Cuenta personal, con categorías e ítems repetibles, subtotales por
   categoría y totales generales calculados automáticamente). Los bloques se
-  guardan como JSON en la tabla `bloques_registro` y admiten EDITAR · GUARDAR ·
-  CANCELAR · CERRAR · ELIMINAR. Todos los formularios comparten el mismo patrón:
+  guardan como JSON en la tabla `bloques_registro` y admiten VER · EDITAR ·
+  IMPRIMIR · GUARDAR · CANCELAR · CERRAR · ELIMINAR. El **TÍTULO** del bloque (o
+  la acción **VER**) abre el bloque como documento de solo lectura (título,
+  signatura, secciones, personas, patrimonios y grupos), sin mostrar campos de
+  formulario; el tipo de bloque no abre la visualización. **IMPRIMIR** usa ese
+  mismo formato documental para obtener una impresión limpia. Todos los
+  formularios comparten el mismo patrón:
   **TÍTULO** y **SIGNATURA** (a su derecha, con el ancho de LUGAR) en la primera
   línea; LUGAR/INSTITUCIÓN (o PARROQUIA en las actas vitales)/AÑO/FECHA EXACTA
   en la línea siguiente; y, en los formularios de personas, roles en dos líneas
@@ -498,6 +561,19 @@ proyecto):
   vía de respaldo e intercambio entre investigadores y entre SQLite y MariaDB.
   El tamaño máximo de importación es de 50 MB.
 
+- **Coincidencias**: sección dentro de **ANÁLISIS**, debajo de **Búsqueda
+  general**, que reúne todos los casos registrados desde las fichas. Los agrupa
+  por tipo de entidad (Personas, Instituciones, Lugares y Patrimonios) y ordena
+  alfabéticamente cada grupo por la primera ficha del par. Cada caso muestra las
+  dos fichas enlazadas, sus identificadores, las notas y la fecha de registro;
+  el contador del menú lateral refleja el total.
+- **Copias de seguridad**: Configuración permite crear una copia manual de la
+  base conectada. No hay copias automáticas ni tareas periódicas: la decisión
+  de copiar queda siempre en manos de la persona que investiga. Las copias no
+  sustituyen a la exportación de proyectos.
+- **Diagnóstico y configuración**: el diálogo de configuración permite copiar
+  un diagnóstico del entorno y definir la plantilla de teselas y la atribución
+  del mapa. La comprobación de actualizaciones es siempre manual.
 - **Búsqueda general**: índice en memoria del proyecto que cruza entidades,
   relaciones, bloques de registro, transcripciones y posibles coincidencias.
   Acepta varias palabras (todas deben aparecer), ignora tildes y mayúsculas y
@@ -521,7 +597,7 @@ proyecto):
   **«Entidades»** y **«Relaciones»**, que despliegan sus filtros en el mismo
   espacio que **«Temporalidad»**; solo se muestra un panel a la vez. La barra de
   entidades busca por nombre, identificador, género, tipo o notas; la de
-  relaciones incluye un selector de los **183 tipos**. La barra de estado
+  relaciones incluye un selector de los **181 tipos**. La barra de estado
   muestra entidades y relaciones visibles, filtros activos, **Limpiar filtros**,
   procedencia, nodos ocultos y el retorno desde una vecindad. **«Excluir
   entidades aisladas»**, desactivado por defecto, oculta las entidades que no
@@ -589,6 +665,12 @@ db/relaciones-automaticas.js Reglas y reconciliación de bloques
 db/migracion-relaciones.js Renombrados de etiquetas compartidos SQLite/MySQL
 lib/analisis-rsh/         Red analítica, grado, componentes, densidad,
                           centralidades y comunidades Leiden
+lib/actualizaciones.js    Comparación de versiones para actualizaciones
+lib/cuadernos-md.js       Formato Markdown de los cuadernos
+lib/rutas.js             Confinamiento y validación de rutas
+lib/tokens-entidades.js   Tokens de entidades dentro de los cuadernos
+scripts/AppRun-himago    Lanzador AppImage con detección de sandbox
+scripts/finalizar-appimage.sh Empaquetado AppImage + deb con AppRun
 scripts/autoprueba.js    Autoprueba de interfaz (solo desarrollo)
 scripts/benchmark-analisis-rsh.js Benchmark de umbrales del Análisis RSH
 src/
@@ -602,7 +684,7 @@ src/
     index.js             Lógica del Index
     proyecto.js          Navegación, guardar y contadores
     modulos/
-      taxonomia-relaciones.js   Taxonomía de RELACIONES (183 tipos · 8 categorías;
+      taxonomia-relaciones.js   Taxonomía de RELACIONES (181 tipos · 8 categorías;
                                 restricciones de origen → destino)
       taxonomia-fuentes.js      Taxonomía de FUENTES (64 tipos · 14 categorías;
                                 fuente interna no distribuida)
@@ -615,6 +697,7 @@ src/
       analisis-rsh-ui.js Panel opcional de Análisis RSH
       geo.js             Georreferenciador (Leaflet)
       busqueda.js        Búsqueda general (índice, filtros y resultados)
+      coincidencias.js   Casos de coincidencia agrupados por tipo de entidad
   vendor/leaflet/        Copia local de Leaflet incluida en la distribución
   vendor/leiden/         Leiden vendorizado (leiden-ts 0.1.0, MIT)
 ```
@@ -625,8 +708,12 @@ src/
   grafo, Análisis RSH y pruebas.
 - [`docs/ANALISIS-RSH.md`](docs/ANALISIS-RSH.md): red analítica, indicadores,
   interpretación y rendimiento.
-- [`docs/NRELACIONES.md`](docs/NRELACIONES.md): matriz vigente de los 183 tipos
+- [`docs/NRELACIONES.md`](docs/NRELACIONES.md): matriz vigente de los 181 tipos
   de relación.
+
+El sitio web público se mantiene en un directorio y repositorio separados. Las
+capturas enlazadas desde este README se sirven desde el sitio web; la
+documentación técnica de la aplicación permanece en `docs/`.
 
 ## Contribuir
 
@@ -638,12 +725,13 @@ las pruebas y el flujo de trabajo.
 
 Si usas H-IMAGO en una investigación, cita el proyecto así:
 
-Ramírez-Espíndola, M. A. (2026). H-IMAGO (Versión 0.0.29) [Programa informático]. Zenodo. https://doi.org/10.5281/zenodo.24589068
+Ramírez-Espíndola, M. A. (2026). H-IMAGO (Versión 0.0.30) [Programa informático]. Zenodo. https://doi.org/10.5281/zenodo.24475874
 
 También puedes usar el botón **Cite this repository** de GitHub o consultar
 [`CITATION.cff`](CITATION.cff). El DOI del concepto, que agrupa todas las
 versiones y resuelve a la última, es `10.5281/zenodo.24475874`. El DOI específico
-de la versión 0.0.29 es `10.5281/zenodo.24589068`.
+de la versión 0.0.29 es `10.5281/zenodo.24589068`; el DOI específico de 0.0.30
+se añadirá cuando se publique en Zenodo.
 
 ## Apoyar el proyecto
 

@@ -11,7 +11,7 @@ async function abrirDialogoConfig({ alGuardar, antesDeGuardar } = {}) {
   const motorInicial = cfg.motor === 'mysql' ? 'mysql' : 'sqlite';
 
   const contenido = el('div', 'modal-contenido dialogo-config');
-  contenido.appendChild(el('h3', 'modal-titulo', 'Configuración · Base de datos'));
+  contenido.appendChild(el('h3', 'modal-titulo', 'Configuración · Base de datos y mapas'));
   contenido.appendChild(el('p', 'modal-mensaje',
     'Modo personal: SQLite, sin servidor y sin configuración. '
     + 'Modo equipo: MySQL/MariaDB, para varias personas conectadas a la misma base.'));
@@ -100,6 +100,29 @@ async function abrirDialogoConfig({ alGuardar, antesDeGuardar } = {}) {
   entradasMysql.sslVerificar = checkVerificar;
   contenido.appendChild(panelMysql);
 
+  /* Teselas del mapa (comunes a ambos modos). */
+  const panelMapa = el('div', 'campos-grid');
+  const campoMapa = el('div', 'campo campo-12');
+  campoMapa.appendChild(el('label', '', 'Plantilla de teselas del mapa'));
+  const entradaTiles = el('input', 'entrada');
+  entradaTiles.value = cfg.mapaTiles || '';
+  entradaTiles.placeholder = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  campoMapa.appendChild(entradaTiles);
+  campoMapa.appendChild(el('div', 'pista',
+    'Debe usar HTTPS y contener {z}, {x} e {y}. Déjalo vacío para usar OpenStreetMap. '
+    + 'Respeta las condiciones de uso del proveedor de teselas.'));
+  panelMapa.appendChild(campoMapa);
+  const campoAtribucion = el('div', 'campo campo-12');
+  campoAtribucion.appendChild(el('label', '', 'Atribución del mapa (texto)'));
+  const entradaAtribucion = el('input', 'entrada');
+  entradaAtribucion.value = cfg.mapaAtribucion || '';
+  entradaAtribucion.placeholder = '© OpenStreetMap contributors';
+  campoAtribucion.appendChild(entradaAtribucion);
+  campoAtribucion.appendChild(el('div', 'pista',
+    'Se muestra en la esquina del mapa. Si usas otro proveedor, indica su atribución.'));
+  panelMapa.appendChild(campoAtribucion);
+  contenido.appendChild(panelMapa);
+
   let sslTocado = false;
   const actualizarSslSugerido = () => {
     if (sslTocado) return;
@@ -123,19 +146,34 @@ async function abrirDialogoConfig({ alGuardar, antesDeGuardar } = {}) {
   const estado = el('div', 'config-estado', '');
   contenido.appendChild(estado);
 
-  const fila = el('div', 'modal-acciones');
+  const fila = el('div', 'modal-acciones config-acciones');
+  const btnRespaldo = el('button', 'btn', 'Copia de seguridad');
+  btnRespaldo.title = 'Crear una copia de la base de datos conectada';
+  const btnDiagnostico = el('button', 'btn', 'Diagnóstico');
+  btnDiagnostico.title = 'Copiar el diagnóstico al portapapeles';
   const btnProbar = el('button', 'btn', 'Probar conexión');
   const btnGuardar = el('button', 'btn btn-primario', 'Guardar y conectar');
   const btnCancelar = el('button', 'btn', 'Cancelar');
-  fila.append(btnCancelar, btnProbar, btnGuardar);
+  for (const boton of [btnRespaldo, btnDiagnostico, btnProbar, btnGuardar, btnCancelar]) {
+    boton.type = 'button';
+  }
+  const grupoSecundario = el('div', 'config-acciones-grupo');
+  const grupoPrincipal = el('div', 'config-acciones-grupo config-acciones-principal');
+  grupoSecundario.append(btnRespaldo, btnDiagnostico);
+  grupoPrincipal.append(btnCancelar, btnProbar, btnGuardar);
+  fila.append(grupoSecundario, grupoPrincipal);
   contenido.appendChild(fila);
 
   const { cerrar } = mostrarModal(contenido);
   btnCancelar.addEventListener('click', cerrar);
 
   const reunir = () => {
+    const mapa = {
+      mapaTiles: entradaTiles.value.trim(),
+      mapaAtribucion: entradaAtribucion.value.trim(),
+    };
     if (selMotor.value === 'sqlite') {
-      return { motor: 'sqlite', ruta: entradaRuta.value.trim() };
+      return { motor: 'sqlite', ruta: entradaRuta.value.trim(), ...mapa };
     }
     return {
       motor: 'mysql',
@@ -148,10 +186,13 @@ async function abrirDialogoConfig({ alGuardar, antesDeGuardar } = {}) {
       sslVerificar: Boolean(entradasMysql.sslVerificar && entradasMysql.sslVerificar.checked),
       sslCa: entradasMysql.sslCa ? entradasMysql.sslCa.value.trim() : '',
       mantenerPassword: Boolean(cfg.passwordConfigurada && !entradasMysql.password.value),
+      ...mapa,
     };
   };
 
   const configCambiada = (datos) => {
+    if (String(datos.mapaTiles || '') !== String(cfg.mapaTiles || '')) return true;
+    if (String(datos.mapaAtribucion || '') !== String(cfg.mapaAtribucion || '')) return true;
     if (datos.motor !== (cfg.motor === 'mysql' ? 'mysql' : 'sqlite')) return true;
     if (datos.motor === 'sqlite') return String(datos.ruta || '') !== String(cfg.ruta || '');
     return String(datos.host || '') !== String(cfg.host || '')
@@ -166,10 +207,49 @@ async function abrirDialogoConfig({ alGuardar, antesDeGuardar } = {}) {
 
   let operacionEnCurso = false;
   const bloquearBotones = (bloquear) => {
+    btnRespaldo.disabled = bloquear;
+    btnDiagnostico.disabled = bloquear;
     btnProbar.disabled = bloquear;
     btnGuardar.disabled = bloquear;
     btnCancelar.disabled = bloquear;
   };
+
+  btnRespaldo.addEventListener('click', async () => {
+    if (operacionEnCurso) return;
+    operacionEnCurso = true;
+    bloquearBotones(true);
+    estado.textContent = 'Creando copia de seguridad…';
+    estado.className = 'config-estado';
+    try {
+      const r = await llamar(api.dbRespaldo());
+      if (!contenido.isConnected) return;
+      if (r && r.cancelado) {
+        estado.textContent = 'Copia cancelada.';
+        estado.className = 'config-estado';
+        return;
+      }
+      estado.textContent = `Copia creada: ${r.ruta}`;
+      estado.className = 'config-estado ok';
+    } catch (err) {
+      if (!contenido.isConnected) return;
+      estado.textContent = err.message;
+      estado.className = 'config-estado error';
+    } finally {
+      operacionEnCurso = false;
+      if (contenido.isConnected) bloquearBotones(false);
+    }
+  });
+
+  btnDiagnostico.addEventListener('click', async () => {
+    try {
+      await llamar(api.copiarDiagnostico());
+      estado.textContent = 'Diagnóstico copiado al portapapeles.';
+      estado.className = 'config-estado ok';
+    } catch (err) {
+      estado.textContent = err.message;
+      estado.className = 'config-estado error';
+    }
+  });
 
   btnProbar.addEventListener('click', async () => {
     if (operacionEnCurso) return;

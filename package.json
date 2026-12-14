@@ -1,8 +1,8 @@
 {
   "name": "h-imago",
   "productName": "H-IMAGO",
-  "version": "0.0.29",
-  "description": "Análisis de documentación histórica, prosopografía histórica y visualización de redes sociales históricas",
+  "version": "0.0.30",
+  "description": "Análisis de documentación histórica, prosopografía histórica y análisis de redes sociales históricas",
   "main": "main.js",
   "author": {
     "name": "Proyecto H-IMAGO",
@@ -20,7 +20,8 @@
     "bench:analisis": "node scripts/benchmark-analisis-rsh.js",
     "lint": "node node_modules/eslint/bin/eslint.js .",
     "verificar": "npm run lint && npm run check && npm test",
-    "dist": "node node_modules/electron-builder/cli.js --linux AppImage deb --publish never",
+    "dist": "bash scripts/finalizar-appimage.sh",
+    "dist:electron": "node node_modules/electron-builder/cli.js --linux AppImage deb --publish never",
     "dist:dir": "node node_modules/electron-builder/cli.js --linux dir --publish never",
     "dist:win": "node node_modules/electron-builder/cli.js --win nsis --x64 --publish never",
     "dist:win:dir": "node node_modules/electron-builder/cli.js --win dir --x64 --publish never",
@@ -33,12 +34,12 @@
     "node": ">=22.12.0"
   },
   "dependencies": {
-    "mysql2": "^3.11.0",
-    "node-sqlite3-wasm": "^0.8.61"
+    "mysql2": "3.24.6",
+    "node-sqlite3-wasm": "0.8.61"
   },
   "devDependencies": {
-    "electron": "^45.1.0",
-    "electron-builder": "^26.0.12",
+    "electron": "45.1.0",
+    "electron-builder": "26.18.0",
     "eslint": "^10.13.0",
     "globals": "^15.15.0",
     "jsdom": "^26.1.0"
@@ -47,6 +48,7 @@
     "appId": "org.himago.app",
     "productName": "H-IMAGO",
     "copyright": "© 2026 Proyecto H-IMAGO",
+    "buildVersion": "0.0.30",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -76,6 +78,7 @@
       "src/vendor/leiden/**/*",
       "node_modules/node-sqlite3-wasm/**/*"
     ],
+    "compression": "maximum",
     "linux": {
       "target": [
         "AppImage",
@@ -85,8 +88,14 @@
       "icon": "build/icon.png",
       "syncDesktopName": true,
       "maintainer": "Proyecto H-IMAGO <contacto@h-imago.org>",
-      "synopsis": "Análisis de documentación histórica y visualización de redes sociales históricas",
-      "description": "H-IMAGO: prosopografía histórica, documentación y visualización de redes sociales históricas."
+      "synopsis": "Análisis de documentación histórica y redes sociales históricas",
+      "description": "H-IMAGO: prosopografía histórica, documentación y análisis de redes sociales históricas.",
+      "electronLanguages": [
+        "en-US",
+        "es",
+        "es-419",
+        "en-GB"
+      ]
     },
     "win": {
       "target": [
@@ -99,7 +108,7 @@
       ],
       "icon": "build/icon.ico",
       "signExecutable": false,
-      "artifactName": "H-IMAGO-${version}-Setup.${ext}"
+      "artifactName": "H-IMAGO-${buildVersion}-Setup.${ext}"
     },
     "mac": {
       "target": [
@@ -109,7 +118,7 @@
       "category": "public.app-category.education",
       "icon": "build/icon.icns",
       "hardenedRuntime": true,
-      "artifactName": "H-IMAGO-${version}-${arch}.${ext}",
+      "artifactName": "H-IMAGO-${buildVersion}-${arch}.${ext}",
       "extendInfo": {
         "NSHumanReadableCopyright": "© 2026 Proyecto H-IMAGO"
       }

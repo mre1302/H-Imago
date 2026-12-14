@@ -5,15 +5,15 @@ Uso: python3 scripts/generar-formularios-bloques.py
 El esquema resultante es declarativo: secciones, campos, bloques de personas,
 patrimonios y grupos repetibles.
 
-La fuente ODS y el ledger de ids no se distribuyen con el repositorio. Se leen
-de HIMAGO_FORMULARIOS_ODS y HIMAGO_FORMULARIOS_IDS, o de
-../H-IMAGO-local/docs-interno/ por defecto.
-
-Los ids se toman del libro de campo local (formularios-bloques-ids.json): cada
-«formulario::NOMBRE::ocurrencia» conserva su id aunque se reordenen o inserten
-campos en el ODS; los nombres nuevos reciben el siguiente id libre del
+Los ids se toman del ledger versionado `docs/formularios-bloques-ids.json`:
+cada «formulario::NOMBRE::ocurrencia» conserva su id aunque se reordenen o
+inserten campos en el ODS; los nombres nuevos reciben el siguiente id libre del
 formulario. La línea REGISTRO se normaliza con TÍTULO (10), SIGNATURA (2) a su
 derecha y LUGAR (2).
+
+La fuente ODS no se distribuye con el repositorio: se lee de la ruta indicada
+en HIMAGO_FORMULARIOS_ODS o, por defecto, de docs/formularios-bloques.ods.
+El ledger de ids sí se distribuye para conservar la compatibilidad de los datos.
 """
 import json
 import os
@@ -25,10 +25,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-DOCS_SRC = Path(os.environ.get('HIMAGO_FORMULARIOS_DIR', RAIZ.parent / 'H-IMAGO-local' / 'docs-interno'))
-ODS = Path(os.environ.get('HIMAGO_FORMULARIOS_ODS', DOCS_SRC / 'formularios-bloques.ods'))
+ODS = Path(os.environ.get(
+    'HIMAGO_FORMULARIOS_ODS',
+    RAIZ / 'docs' / 'formularios-bloques.ods'
+))
 SALIDA = RAIZ / 'src' / 'js' / 'modulos' / 'formularios-bloques.js'
-LEDGER = Path(os.environ.get('HIMAGO_FORMULARIOS_IDS', DOCS_SRC / 'formularios-bloques-ids.json'))
+LEDGER = Path(os.environ.get(
+    'HIMAGO_FORMULARIOS_IDS',
+    RAIZ / 'docs' / 'formularios-bloques-ids.json'
+))
 NS = '{urn:oasis:names:tc:opendocument:xmlns:table:1.0}'
 
 CATEGORIAS = {
@@ -111,14 +116,13 @@ def clasificar_campo(texto):
     return {'nombre': nombre, 'tipo': tipo, 'opciones': opciones, 'pista': pista}
 
 def cargar_ledger():
-    if LEDGER.exists():
-        try:
-            datos = json.loads(LEDGER.read_text(encoding='utf-8'))
-            if isinstance(datos, dict):
-                return datos
-        except Exception as err:
-            print(f'aviso: no se pudo leer {LEDGER.name} ({err}); se asignaran ids nuevos', file=sys.stderr)
-    return {}
+    try:
+        datos = json.loads(LEDGER.read_text(encoding='utf-8'))
+    except Exception as err:
+        sys.exit(f'No se pudo leer {LEDGER}: {err}')
+    if not isinstance(datos, dict):
+        sys.exit(f'El ledger {LEDGER} no contiene un objeto JSON válido.')
+    return datos
 
 
 ID_FORMULARIO = re.compile(r'^f(\d+)$')
@@ -352,9 +356,17 @@ def fijar_anchos_y_validar(formularios, ledger, nuevos):
 
 def main():
     if not ODS.exists():
-        sys.exit(f'No se encuentra el ODS de formularios: {ODS}\nIndica la ruta con HIMAGO_FORMULARIOS_ODS o colócalo en {DOCS_SRC}.')
+        sys.exit(
+            f'No se encuentra el ODS de formularios: {ODS}\n'
+            'Indica la ruta con HIMAGO_FORMULARIOS_ODS o coloca el archivo en '
+            f'{RAIZ / "docs" / "formularios-bloques.ods"}.'
+        )
     if not LEDGER.exists():
-        sys.exit(f'No se encuentra el ledger de formularios: {LEDGER}\nIndica la ruta con HIMAGO_FORMULARIOS_IDS o colócalo en {DOCS_SRC}.')
+        sys.exit(
+            f'No se encuentra el ledger de ids: {LEDGER}\n'
+            'Indica la ruta con HIMAGO_FORMULARIOS_IDS o restaura '
+            'docs/formularios-bloques-ids.json.'
+        )
     filas = leer_filas()
     ledger = cargar_ledger()
     formularios = {}
@@ -385,11 +397,12 @@ def main():
     LEDGER.write_text(json.dumps(ledger, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
     js = ["'use strict';", '', '/* H-IMAGO · Esquema declarativo de los BLOQUES DE REGISTRO',
-          '   Generado desde la fuente local de formularios (no distribuida; no editar a mano).',
+          '   Generado desde el ODS local de formularios (no distribuido; no editar a mano).',
           '   Cada formulario declara secciones, campos, bloques de personas,',
           '   patrimonios y grupos repetibles. */', '',
           'const FORMULARIOS_BLOQUES = ' + json.dumps(formularios, ensure_ascii=False, indent=2) + ';', '',
-          'window.FORMULARIOS_BLOQUES = FORMULARIOS_BLOQUES;', '']
+          "if (typeof window !== 'undefined') window.FORMULARIOS_BLOQUES = FORMULARIOS_BLOQUES;",
+          "if (typeof module !== 'undefined' && module.exports) module.exports = FORMULARIOS_BLOQUES;", '']
     SALIDA.write_text('\n'.join(js), encoding='utf-8')
     print(f'Formularios generados: {len(formularios)}')
     for nombre, datos in formularios.items():

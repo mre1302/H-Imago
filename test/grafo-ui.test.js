@@ -84,7 +84,7 @@ test('UI de grafo: búsqueda de entidades, de relaciones y exclusión de entidad
   const botonesAcciones = [...cont.querySelectorAll('.grafo-acciones button')];
   assert.deepEqual(botonesAcciones.slice(0, 4).map((b) => b.textContent),
     ['Entidades', 'Relaciones', 'Temporalidad', 'Reorganizar']);
-  assert.equal(cont.querySelectorAll('.grafo-opcion-relacion').length, 183);
+  assert.equal(cont.querySelectorAll('.grafo-opcion-relacion').length, 181);
   assert.equal(cont.querySelector('datalist'), null);
 
   const panelEntidades = cont.querySelector('#grafo-panel-entidades');

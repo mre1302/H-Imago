@@ -2,11 +2,13 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; script-src 'self'; connect-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; script-src 'self'; connect-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>H-IMAGO · Proyecto</title>
   <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body class="pantalla-proyecto">
+
+  <a class="saltar-contenido" href="#contenido">Saltar al contenido principal</a>
 
   <header id="barra">
     <div class="marca-mini">
@@ -37,6 +39,10 @@
       <button class="item-menu" data-seccion="busqueda" type="button">
         <span class="item-nombre">Búsqueda general</span>
         <span class="cuenta" data-cuenta="busqueda"></span>
+      </button>
+      <button class="item-menu" data-seccion="coincidencias" type="button">
+        <span class="item-nombre">Coincidencias</span>
+        <span class="cuenta" data-cuenta="coincidencias"></span>
       </button>
       <div class="menu-grupo">Entidades</div>
       <button class="item-menu" data-seccion="persona" type="button">
@@ -76,11 +82,13 @@
   <script src="js/modulos/taxonomia-fuentes.js"></script>
   <script src="js/modulos/taxonomia-bloques.js"></script>
   <script src="js/modulos/fecha-historica.js"></script>
+  <script src="../lib/tokens-entidades.js"></script>
   <script src="js/modulos/entidades.js"></script>
   <script src="js/modulos/grafo.js"></script>
   <script src="js/modulos/analisis-rsh-ui.js"></script>
   <script src="js/modulos/geo.js"></script>
   <script src="js/modulos/busqueda.js"></script>
+  <script src="js/modulos/coincidencias.js"></script>
   <script src="js/proyecto.js"></script>
 </body>
 </html>

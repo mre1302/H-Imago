@@ -13,10 +13,11 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const { Database } = require('node-sqlite3-wasm');
 const { extraerAnios } = require('./fechas-legadas');
 const { recolectarReferenciasBloque } = require('./bloques-referencias');
+const { resumenBloqueRegistro } = require('./registro-bloques');
 const relacionesAutomaticas = require('./relaciones-automaticas');
 const { renombrarTiposRelacion } = require('./migracion-relaciones');
 
-const ESQUEMA_VERSION = 10;
+const ESQUEMA_VERSION = 12;
 const TIEMPO_MAXIMO_OPERACION = 120000;
 const TIEMPO_MAXIMO_RESPALDO = 600000;
 
@@ -338,6 +339,10 @@ const ESQUEMA_SQLITE = [
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     fuente_id INTEGER NOT NULL REFERENCES fuentes(id) ON DELETE CASCADE,
     posicion INTEGER NOT NULL DEFAULT 0,
+    titulo TEXT,
+    signatura TEXT,
+    numerada INTEGER NOT NULL DEFAULT 0,
+    entidades INTEGER NOT NULL DEFAULT 0,
     contenido TEXT,
     fojas TEXT,
     fecha_creacion TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -361,6 +366,8 @@ const ESQUEMA_SQLITE = [
     region TEXT NOT NULL DEFAULT 'hispanoamerica',
     tipo TEXT NOT NULL,
     categoria TEXT,
+    titulo TEXT,
+    signatura TEXT,
     datos TEXT,
     fecha_creacion TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_modificacion TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -806,6 +813,46 @@ async function migrarV10(pool) {
   }
 }
 
+async function rellenarResumenBloques(pool) {
+  const [bloques] = await pool.query(
+    'SELECT id, tipo, datos FROM bloques_registro WHERE titulo IS NULL OR signatura IS NULL'
+  );
+  for (const bloque of bloques) {
+    let resumen = { titulo: '', signatura: '' };
+    try {
+      const datos = bloque.datos ? JSON.parse(bloque.datos) : {};
+      resumen = resumenBloqueRegistro(bloque.tipo, datos);
+    } catch {
+      /* Si el JSON está dañado se dejan los campos vacíos. */
+    }
+    await pool.query(
+      'UPDATE bloques_registro SET titulo = ?, signatura = ? WHERE id = ?',
+      [resumen.titulo, resumen.signatura, bloque.id]
+    );
+  }
+}
+
+async function migrarV11(pool) {
+  for (const [tabla, columnas] of Object.entries(COLUMNAS_NUEVAS)) {
+    await agregarColumnas(pool, tabla, columnas);
+  }
+  await rellenarResumenBloques(pool);
+}
+
+async function migrarV12(pool) {
+  for (const [tabla, columnas] of Object.entries(COLUMNAS_NUEVAS)) {
+    await agregarColumnas(pool, tabla, columnas);
+  }
+  /* Idempotente: cubre también las bases que ya estaban en V11, donde el
+     resumen de bloques pudo quedar sin rellenar. */
+  await rellenarResumenBloques(pool);
+  /* Los cuadernos antiguos con fojas ya usaban numeración en la práctica. */
+  await pool.query(
+    `UPDATE cuadernos SET numerada = 1
+     WHERE fojas IS NOT NULL AND TRIM(fojas) NOT IN ('', '[]')`
+  );
+}
+
 async function crearIndices(pool) {
   for (const sentencia of INDICES_SQLITE) {
     try {
@@ -934,6 +981,8 @@ async function crearEsquemaSQLite(pool) {
     if (version < 8) await migrarV8(ejecutor);
     if (version < 9) await migrarV9(ejecutor);
     if (version < 10) await migrarV10(ejecutor);
+    if (version < 11) await migrarV11(ejecutor);
+    if (version < 12) await migrarV12(ejecutor);
     await deduplicarUuidsProyectos(ejecutor);
     await deduplicarExclusiones(ejecutor);
     await crearIndices(ejecutor);

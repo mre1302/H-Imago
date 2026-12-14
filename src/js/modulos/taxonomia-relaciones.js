@@ -11,10 +11,10 @@
      qué entidad va primero; la taxonomía solo nombra los dos lados.
    · « / » agrupa tópicos de un mismo lado (variantes o equivalencias):
      «Padrino/Madrina – Ahijado».
-   · Las etiquetas sin « – » comparten el mismo nombre en ambos lados
-     («Hermanos», «Correspondientes personales», «Socios»…). La flecha simple
-     o doble se decide por RELACIONES_BIDIRECCIONALES, tomada de la columna
-     DIRECCIÓN de NRELACIONES.
+   · Las etiquetas sin « – » pueden compartir nombre en ambos lados o declarar
+     etiquetas visibles distintas para origen y destino, según NRELACIONES.
+     La flecha simple o doble se decide por RELACIONES_BIDIRECCIONALES,
+     tomada de la columna DIRECCIÓN de NRELACIONES.
    · La CATEGORÍA solo ordena el listado; las restricciones de origen y
      destino se aplican en el formulario y en el alta manual. */
 
@@ -108,7 +108,6 @@ const TAXONOMIA_RELACIONES = {
     'Electo',
     'Elector',
     'Emérito',
-    'Emisario',
     'Empleado',
     'Exonerado',
     'Firmante',
@@ -165,7 +164,6 @@ const TAXONOMIA_RELACIONES = {
     'Ambivalentes',
     'Amigos',
     'Animadversión',
-    'Asesino – Asesinado',
     'Cómplice – Infractor',
     'Concubinos',
     'Confesor – Penitente',
@@ -228,6 +226,193 @@ const TAXONOMIA_RELACIONES = {
 for (const etiquetas of Object.values(TAXONOMIA_RELACIONES)) {
   etiquetas.sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
 }
+
+/* Etiquetas visibles de cada lado de la relación (NRELACIONES.ods).
+   El nombre del tipo sigue siendo el identificador interno; estas etiquetas
+   son las que se muestran para la entidad de origen y la de destino. */
+const ETIQUETAS_LADOS_RELACION = {
+  "Capataz – Subalterno": ["Capataz", "Subalterno"],
+  "Caudillo – Seguidor": ["Caudillo", "Seguidor"],
+  "Desfavorecedor – Desfavorecido": ["Desfavorecedor", "Desfavorecido"],
+  "Mecenas/Donante – Beneficiario": ["Mecenas", "Beneficiario"],
+  "Favorecedor – Favorecido": ["Favorecedor", "Favorecido"],
+  "Fiador/Aval – Deudor": ["Fiador/Aval", "Deudor"],
+  "Jefe – Ayudante": ["Jefe", "Ayudante"],
+  "Jefe – Secretario": ["Jefe", "Secretario"],
+  "Jefe – Subalterno": ["Jefe", "Subalterno"],
+  "Maestro – Discípulo": ["Maestro", "Discípulo"],
+  "Mentor – Discípulo": ["Mentor", "Discípulo"],
+  "Patrón – Empleado": ["Patrón", "Empleado"],
+  "Patrón – Inquilino": ["Patrón", "Inquilino"],
+  "Patrón – Mayordomo": ["Patrón", "Mayordomo"],
+  "Patrón – Peón": ["Patrón", "Peón"],
+  "Señor – Allegado": ["Señor", "Allegado"],
+  "Señor – Confidente": ["Señor", "Confidente"],
+  "Señor – Criado": ["Señor", "Criado"],
+  "Señor – Encomendado": ["Señor", "Encomendado"],
+  "Patrón – Esclavo": ["Patrón", "Esclavo"],
+  "Señor – Siervo": ["Señor", "Siervo"],
+  "Señor – Súbdito": ["Señor", "Súbdito"],
+  "Correspondientes legales": ["Remitente legal", "Destinatario legal"],
+  "Correspondientes personales": ["Remitente personal", "Destinatario personal"],
+  "Correo/Emisario": ["Correo/Emisario", "Remitente legal"],
+  "Remitente – Mensajero": ["Remitente personal", "Mensajero"],
+  "Acreedor – Deudor": ["Acreedor", "Deudor"],
+  "Arrendatario – Arrendador": ["Arrendatario", "Arrendador"],
+  "Asentista/contratista": ["Asentista/Contratista", "Contratante"],
+  "Competidores": ["Competidores", "Competidores"],
+  "Comprador – Vendedor": ["Comprador", "Vendedor"],
+  "Comitente – Comisionista": ["Comitente", "Comisionista"],
+  "Embargador – Embargado": ["Embargador", "Embargado"],
+  "Financista/Inversor": ["Financista/Inversor", "Contratante"],
+  "Permutantes": ["Permutantes", "Permutantes"],
+  "Proveedor – Receptador": ["Proveedor", "Receptador"],
+  "Socios": ["Socios", "Socios"],
+  "Abuelo – Nieto": ["Abuelo", "Nieto"],
+  "Abuelo político – Nieto político": ["Abuelo político", "Nieto político"],
+  "Bisabuelo – Bisnieto": ["Bisabuelo", "Bisnieto"],
+  "Compadres": ["Compadres", "Compadres"],
+  "Concuñados": ["Concuñados", "Concuñados"],
+  "Consuegros": ["Consuegros", "Consuegros"],
+  "Cónyuges": ["Cónyuges", "Cónyuges"],
+  "Cuñados": ["Cuñados", "Cuñados"],
+  "Gemelos": ["Gemelos", "Gemelos"],
+  "Hermanastros": ["Hermanastros", "Hermanastros"],
+  "Hermanos": ["Hermanos", "Hermanos"],
+  "Mellizos": ["Mellizos", "Mellizos"],
+  "Padrastro/Madrastra – Hijastro": ["Padrastro/Madrastra", "Hijastro"],
+  "Padre/Madre legítimo – Hijo legítimo": ["Padre/Madre legítimo", "Hijo legítimo"],
+  "Padre/Madre natural – Hijo natural": ["Padre/Madre natural", "Hijo natural"],
+  "Padrino/Madrina – Ahijado": ["Padrino/Madrina", "Ahijado"],
+  "Padrino/Madrina de bodas – Ahijado de bodas": ["Padrino/Madrina de bodas", "Ahijado de bodas"],
+  "Primos": ["Primos", "Primos"],
+  "Primos 2°": ["Primos 2°", "Primos 2°"],
+  "Primos 3°": ["Primos 3°", "Primos 3°"],
+  "Primos políticos": ["Primos políticos", "Primos políticos"],
+  "Suegro – Yerno/Nuera": ["Suegro", "Yerno/Nuera"],
+  "Tatarabuelo – Tataranieto": ["Tatarabuelo", "Tataranieto"],
+  "Tío – Sobrino": ["Tío", "Sobrino"],
+  "Tío 2° – Sobrino 2°": ["Tío 2°", "Sobrino 2°"],
+  "Tío 3° – Sobrino 3°": ["Tío 3°", "Sobrino 3°"],
+  "Tío abuelo – Sobrino nieto": ["Tío abuelo", "Sobrino nieto"],
+  "Tío abuelo 2° – Sobrino nieto 2°": ["Tío abuelo 2°", "Sobrino nieto 2°"],
+  "Tío tatarabuelo – Sobrino tataranieto": ["Tío tatarabuelo", "Sobrino tataranieto"],
+  "Tío/a bisabuelo – Sobrino bisnieto": ["Tío/a bisabuelo", "Sobrino bisnieto"],
+  "Tío/a político – Sobrino político": ["Tío/a político", "Sobrino político"],
+  "Viudo – Finado": ["Viudo", "Finado"],
+  "Asesor/Consultor": ["Asesor/Consultor", "Nominación"],
+  "Asistente/Colaborador": ["Asistente/Colaborador", "Nominación"],
+  "Aspirante/Postulante": ["Aspirante/Postulante", "Nominación"],
+  "Candidato": ["Candidato", "Nominación"],
+  "Destituido": ["Destituido", "Nominación"],
+  "Detractor": ["Detractor/Opositor", "Nominación"],
+  "Electo": ["Electo", "Nominación"],
+  "Elector": ["Elector", "Nominación"],
+  "Emérito": ["Emérito", "Nominación"],
+  "Empleado": ["Empleado", "Nominación"],
+  "Exonerado": ["Exonerado", "Nominación"],
+  "Firmante": ["Firmante", "Nominación"],
+  "Fundador": ["Fundador", "Nominación"],
+  "Espía/Infiltrado": ["Espía/Infiltrado", "Nominación"],
+  "Infractor": ["Infractor", "Nominación"],
+  "Intendente/Visitador": ["Intendente/Visitador", "Nominación"],
+  "Interino": ["Interino", "Nominación"],
+  "Miembro": ["Miembro", "Nominación"],
+  "Nombrado/Designado": ["Nombrado/Designado", "Nominación"],
+  "Escribano/Notario": ["Escribano/Notario", "Nominación"],
+  "Presidente/Director": ["Presidente/Director", "Nominación"],
+  "Removido": ["Removido", "Nominación"],
+  "Representante": ["Representante", "Nominación"],
+  "Restituido": ["Restituido", "Nominación"],
+  "Retirado": ["Retirado", "Nominación"],
+  "Sancionado": ["Sancionado", "Nominación"],
+  "Síndico/Auditor": ["Síndico/Auditor", "Nominación"],
+  "Subrogante": ["Subrogante", "Nominación"],
+  "Sustituido": ["Sustituido", "Nominación"],
+  "Vitalicio": ["Vitalicio", "Nominación"],
+  "Vocal/Consejero": ["Vocal/Consejero", "Nominación"],
+  "Voluntario": ["Voluntario", "Nominación"],
+  "Apoderado – Representado": ["Apoderado", "Representado"],
+  "Defensor – Defendido": ["Defensor", "Defendido"],
+  "Delator – Infractor": ["Delator", "Infractor"],
+  "Demandante – Acusado": ["Demandante", "Acusado"],
+  "Denunciante – Denunciado": ["Denunciante", "Denunciado"],
+  "Fiscal – Acusado": ["Fiscal", "Acusado"],
+  "Fiscal – Defensor": ["Fiscal", "Defensor"],
+  "Fiscal – Demandante": ["Fiscal", "Demandante"],
+  "Informante/Testigo": ["Informante", "Otorgante"],
+  "Infractor – Damnificado": ["Infractor", "Damnificado"],
+  "Juez – Absuelto": ["Juez", "Absuelto"],
+  "Juez – Acusado": ["Juez", "Acusado"],
+  "Juez – Condenado": ["Juez", "Condenado"],
+  "Juez – Defensor": ["Juez", "Defensor"],
+  "Juez – Demandante": ["Juez", "Demandante"],
+  "Juez – Sobreseído": ["Juez", "Sobreseído"],
+  "Litigantes": ["Litigantes", "Litigantes"],
+  "Otorgante – Escribano/Notario": ["Otorgante", "Escribano/Notario"],
+  "Otorgante – Oficiante": ["Otorgante", "Oficiante"],
+  "Otorgante – Testigo": ["Otorgante", "Testigo"],
+  "Testador – Albacea": ["Testador", "Albacea"],
+  "Testador – Heredero": ["Testador", "Heredero"],
+  "Tutor – Menor": ["Tutor", "Menor"],
+  "Acosador – Acosado": ["Acosador", "Acosado"],
+  "Admirador – Admirado": ["Admirador", "Admirado"],
+  "Amantes": ["Amantes", "Amantes"],
+  "Ambivalentes": ["Ambivalentes", "Ambivalentes"],
+  "Amigos": ["Amigos", "Amigos"],
+  "Animadversión": ["Animadversión", "Animadversión"],
+  "Cómplice – Infractor": ["Cómplice", "Infractor"],
+  "Concubinos": ["Concubinos", "Concubinos"],
+  "Confesor – Penitente": ["Confesor", "Penitente"],
+  "Confidentes": ["Confidentes", "Confidentes"],
+  "Conocidos": ["Conocidos", "Conocidos"],
+  "Desprecio": ["Desprecio", "Despreciado"],
+  "Discordia": ["Discordia", "Discordia"],
+  "Enamorados": ["Enamorados", "Enamorados"],
+  "Encubridor – Infractor": ["Encubridor", "Infractor"],
+  "Enemigos": ["Enemigos", "Enemigos"],
+  "Espía – Espiado": ["Espía", "Espiado"],
+  "Homicida – Fallecido": ["Homicida", "Fallecido"],
+  "Indiferentes": ["Indiferentes", "Indiferentes"],
+  "Infiel – Engañado": ["Infiel", "Engañado"],
+  "No correspondido": ["No amado/querido", "No correspondido/querido"],
+  "Paisanos": ["Paisanos", "Paisanos"],
+  "Pretendientes": ["Pretendientes", "Pretendientes"],
+  "Prometidos": ["Prometidos", "Prometidos"],
+  "Reconciliados": ["Reconciliados", "Reconciliados"],
+  "Rivales": ["Rivales", "Rivales"],
+  "Enemistados": ["Enemistados", "Enemistados"],
+  "Simpatía": ["Simpatía", "Simpatía"],
+  "Sobrestimado": ["Sobrestima", "Sobrestimado"],
+  "Subestimado": ["Subestima", "Subestimado"],
+  "Traidor – Traicionado": ["Traidor", "Traicionado"],
+  "Violentador – Violentado": ["Violentador", "Violentado"],
+  "Comunero": ["Comunero", "Vinculación"],
+  "Mediero": ["Mediero", "Vinculación"],
+  "Mayordomo/Administrador": ["Mayordomo/Administrador", "Vinculación"],
+  "Morador/Ocupante": ["Morador/Ocupante", "Vinculación"],
+  "Arrendador/Cuidador": ["Arrendador/Cuidador", "Vinculación"],
+  "Apresado/retenido": ["Apresado/retenido", "Vinculación"],
+  "Oriundo": ["Oriundo", "Vinculación"],
+  "Adscripción": ["Adscrita", "Vinculación"],
+  "Pasajero": ["Pasajero", "Vinculación"],
+  "Polizón": ["Polizón", "Vinculación"],
+  "Prisionero/Cautivo": ["Prisionero/Cautivo", "Vinculación"],
+  "Arrestado": ["Arrestado", "Vinculación"],
+  "Residente": ["Residente", "Vinculación"],
+  "Tripulante": ["Tripulante", "Vinculación"],
+  "Vecino": ["Vecino", "Vinculación"],
+  "Exiliado": ["Exiliado", "Vinculación"],
+  "Sede": ["Sede", "Vinculación"],
+  "Jurisdicción": ["Jurisdicción", "Vinculación"],
+  "Propietario": ["Propietario", "Vinculación"],
+  "Amotinado/Sublevado": ["Amotinado/Sublevado", "Vinculación"],
+  "Jefe/Gobernador": ["Jefe/Gobernador", "Vinculación"],
+  "Capitán/Comandante": ["Capitán/Comandante", "Vinculación"],
+  "Destinado": ["Destinado", "Vinculación"],
+  "Postor": ["Postor", "Vinculación"],
+  "Mejor postor": ["Mejor postor", "Vinculación"],
+};
 
 /* Restricciones de entidades por tipo de relación, según NRELACIONES:
    [tipos de origen permitidos, tipos de destino permitidos]. */
@@ -311,7 +496,6 @@ const RESTRICCIONES_RELACION = {
   'Electo': R(['persona'], ['institucion']),
   'Elector': R(['persona'], ['institucion']),
   'Emérito': R(['persona'], ['institucion']),
-  'Emisario': R(['persona'], ['persona', 'institucion', 'patrimonio']),
   'Empleado': R(['persona'], ['institucion', 'patrimonio']),
   'Espía/Infiltrado': R(['persona'], ['institucion', 'patrimonio']),
   'Exonerado': R(['persona'], ['institucion', 'patrimonio']),
@@ -364,7 +548,6 @@ const RESTRICCIONES_RELACION = {
   'Ambivalentes': R(['persona'], ['persona']),
   'Amigos': R(['persona'], ['persona']),
   'Animadversión': R(['persona'], ['persona']),
-  'Asesino – Asesinado': R(['persona'], ['persona']),
   'Cómplice – Infractor': R(['persona'], ['persona']),
   'Concubinos': R(['persona'], ['persona']),
   'Confesor – Penitente': R(['persona'], ['persona']),
@@ -430,12 +613,15 @@ for (const [categoria, etiquetas] of Object.entries(TAXONOMIA_RELACIONES)) {
     const p1 = lados[0].trim();
     const p2 = lados.length > 1 ? lados[1].trim() : null; // null ⇒ simétrico
     const restriccion = RESTRICCIONES_RELACION[etiqueta] || null;
+    const etiquetasLados = ETIQUETAS_LADOS_RELACION[etiqueta];
     const entrada = {
       etiqueta,
       categoria,
       p1,
       p2,
       direccional: p2 !== null,
+      etiquetaOrigen: etiquetasLados ? etiquetasLados[0] : p1,
+      etiquetaDestino: etiquetasLados ? etiquetasLados[1] : (p2 ?? p1),
       origen: restriccion ? restriccion[0] : null,
       destino: restriccion ? restriccion[1] : null,
     };
@@ -445,12 +631,9 @@ for (const [categoria, etiquetas] of Object.entries(TAXONOMIA_RELACIONES)) {
 }
 
 /* Dirección de representación gráfica según NRELACIONES (columna DIRECCIÓN).
-   No siempre coincide con la convención de la etiqueta: por ejemplo,
-   «Simpatía» no lleva guion pero se registra en un solo sentido, mientras que
-   «Correspondientes legales» se dibuja con doble flecha. */
+   Se declara aquí para las etiquetas cuya flecha no se deduce del guion;
+   por ejemplo, «Hermanos» se dibuja con doble flecha. */
 const RELACIONES_BIDIRECCIONALES = new Set([
-  'Correspondientes legales',
-  'Correspondientes personales',
   'Competidores',
   'Permutantes',
   'Socios',
@@ -485,6 +668,7 @@ const RELACIONES_BIDIRECCIONALES = new Set([
   'Reconciliados',
   'Rivales',
   'Enemistados',
+  'Simpatía',
 ]);
 
 for (const entrada of RELACIONES_TIPOS) {
@@ -504,6 +688,7 @@ const flechaRelacion = (etiqueta) => (
 raiz.TAXONOMIA_RELACIONES = TAXONOMIA_RELACIONES;
 raiz.RELACIONES_TIPOS = RELACIONES_TIPOS;
 raiz.RESTRICCIONES_RELACION = RESTRICCIONES_RELACION;
+raiz.ETIQUETAS_LADOS_RELACION = ETIQUETAS_LADOS_RELACION;
 raiz.RELACIONES_BIDIRECCIONALES = RELACIONES_BIDIRECCIONALES;
 raiz.esRelacionBidireccional = esRelacionBidireccional;
 raiz.flechaRelacion = flechaRelacion;
@@ -563,6 +748,22 @@ const ladosRelacion = (etiqueta) => {
 };
 raiz.ladosRelacion = ladosRelacion;
 
+/** Etiquetas visibles de los dos lados de una relación.
+    Para tipos externos se conserva el nombre tal cual en ambos lados. */
+const etiquetasRelacion = (etiqueta) => {
+  const normalizada = String(etiqueta || '').trim();
+  const entrada = RELACIONES_POR_ETIQUETA.get(normalizada);
+  if (entrada) {
+    return { origen: entrada.etiquetaOrigen, destino: entrada.etiquetaDestino };
+  }
+  const partes = normalizada.split(' – ');
+  if (partes.length === 2) {
+    return { origen: partes[0].trim(), destino: partes[1].trim() };
+  }
+  return { origen: normalizada, destino: normalizada };
+};
+raiz.etiquetasRelacion = etiquetasRelacion;
+
 /** Categoría taxonómica de una etiqueta ('' si es externa a la taxonomía). */
 const CATEGORIAS_LEGACY = {
   'Guardia – Dependiente': 'Clientelar',
@@ -610,11 +811,13 @@ if (typeof module !== 'undefined' && module.exports) {
     RELACIONES_TIPOS,
     RELACIONES_CATEGORIAS_PLURAL,
     CATEGORIAS_LEGACY,
+    ETIQUETAS_LADOS_RELACION,
     restriccionRelacion,
     relacionPermitida,
     relacionesPorOrigen,
     tiposDestinoRelacion,
     ladosRelacion,
+    etiquetasRelacion,
     categoriaRelacion,
   };
 }
